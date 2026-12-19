@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="Core/RynthV.Core.csproj" />
+  <Project Path="Cli/RynthV.Cli.csproj" />
+  <Project Path="Desktop/RynthV.Desktop.csproj" />
+  <Project Path="../OpenSV.CSharp/Engine/OpenSV.Engine.csproj" />
+  <Project Path="../OpenSV.CSharp/OpenSV.CSharp.csproj" />
+</Solution>

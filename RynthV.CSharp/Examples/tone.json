@@ -1,0 +1,17 @@
+{
+  "start_seconds": 0,
+  "visible_begin_seconds": 0,
+  "visible_end_seconds": 0.9,
+  "notes": [
+    {
+      "pitch": 57,
+      "duration_seconds": 0.75,
+      "phones": [
+        {
+          "language": "mandarin",
+          "token": "a"
+        }
+      ]
+    }
+  ]
+}

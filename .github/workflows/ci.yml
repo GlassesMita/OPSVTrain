@@ -1,0 +1,57 @@
+name: Build and CPU training
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  training:
+    name: CPU training (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      PYTHONUTF8: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      # Hosted runners can also contain newer SDKs.
+      - name: Select .NET 10 if the checkout has no SDK pin
+        if: hashFiles('global.json') == ''
+        run: dotnet new globaljson --sdk-version 10.0.100 --roll-forward latestFeature
+
+      - name: Build the C# engine and install CPU training dependencies
+        run: python scripts/setup.py --cpu
+
+      - name: Check tracked source files
+        run: python scripts/check_public.py
+
+      - name: Train and validate a synthetic model
+        run: python scripts/train.py smoke
+
+      - name: Build RynthV including the Windows desktop editor
+        if: runner.os == 'Windows'
+        run: dotnet build RynthV.CSharp/RynthV.slnx -c Release -warnaserror

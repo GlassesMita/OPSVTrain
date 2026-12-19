@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>RynthV.Desktop</RootNamespace>
+    <AssemblyName>RynthV</AssemblyName>
+    <ApplicationIcon Condition="Exists('app-icon.ico')">app-icon.ico</ApplicationIcon>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/RynthV.Core.csproj" />
+  </ItemGroup>
+</Project>

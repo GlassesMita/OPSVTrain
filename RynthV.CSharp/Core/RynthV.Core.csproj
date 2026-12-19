@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../OpenSV.CSharp/Engine/OpenSV.Engine.csproj" />
+    <InternalsVisibleTo Include="rynthv-synth" />
+  </ItemGroup>
+</Project>
