@@ -274,4 +274,6 @@ python scripts/train.py run --resume --voice ../local-lab/base.nofs --output ../
 
 请提供操作系统、Python 与 .NET SDK 版本、设备类型、执行到哪一步，以及去掉个人路径的最短报错。可以用自检结果说明环境是否正常。不要贴完整的访问地址、原始录音、歌词、词典、模型、检查点、材料清单或未清理的终端输出。
 
+训练导出的 `trained.nofs` 可以直接用本仓库的引擎和 RynthV 试听。准备外部编辑器的侧载目录、显示名、厂牌、许可与图片，以及查看脱敏后的踩坑清单，见[侧载说明](SIDELOAD.md)。
+
 更多选项见 [训练工具手册](training/README.md)，准备公开代码时看[发布前检查](PUBLISHING.md)。

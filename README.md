@@ -2,7 +2,7 @@
 
 本仓库把 OpenSV 的 C# 引擎、Python / PyTorch 训练工具和 RynthV Windows 编辑器放在一起。可以先在 CPU 上跑通两步训练，再换成自己的底模和录音。构建和训练不要求安装 Rust、Cargo 或 uv。
 
-**第一次使用请从 [完整训练教程](TRAINING.md) 开始。** 只想查参数、目录结构或报错时，请看 [训练工具手册](training/README.md)。编辑和试听见 [RynthV 操作指南](RynthV.CSharp/README.md)。
+**第一次使用请从 [完整训练教程](TRAINING.md) 开始。** 只想查参数、目录结构或报错时，请看 [训练工具手册](training/README.md)。编辑和试听见 [RynthV 操作指南](RynthV.CSharp/README.md)。把训练出的声库交给外部编辑器时，请先读[侧载说明](SIDELOAD.md)。
 
 ## 快速开始
 
@@ -27,11 +27,15 @@ python scripts/train.py gui
 
 仓库只提供源码、说明和自行生成的数值演示。没有预训练权重、录音、歌词库、第三方曲谱、商业声库或发音词典。公开仓库时先读[发布前检查](PUBLISHING.md)。声库及素材的许可与本仓库的代码许可分开管理。
 
+## 在编辑器中使用
+
+`trained.nofs` 可以直接用 OpenSV.CSharp 的 `render --voice` 或 RynthV 的“歌声合成”面板加载，不需要安装器。若要把本地声库目录交给支持用户声库的外部编辑器，见[侧载说明](SIDELOAD.md)：它给出通用目录结构、准备显示名和厂牌的方法、许可与图片的处理、验证步骤，以及已脱敏的坑位清单。本仓库不提供编辑器补丁、注册数据或第三方声库。
+
 ## 项目入口
 
 | 目录 | 功能 |
 | --- | --- |
-| [scripts](scripts) | 环境安装、自检、数据准备、训练、导出及发布检查 |
+| [scripts](scripts) | 环境安装、自检、数据准备、训练、导出、声库元数据/侧载目录准备及发布检查 |
 | [training](training) | Python 训练后端、本地网页、音频切分和可微声码器 |
 | [OpenSV.CSharp](OpenSV.CSharp) | .NET 10 声学模型、声码器、词典和文件命令 |
 | [RynthV.CSharp](RynthV.CSharp) | WPF 编辑器、流式试听、重录、逐轨声库、MIDI 和混音 |

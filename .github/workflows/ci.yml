@@ -49,6 +49,9 @@ jobs:
       - name: Check tracked source files
         run: python scripts/check_public.py
 
+      - name: Check voice staging helper
+        run: python scripts/voice_stage.py --help
+
       - name: Train and validate a synthetic model
         run: python scripts/train.py smoke
 
