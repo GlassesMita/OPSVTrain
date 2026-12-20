@@ -1,4 +1,9 @@
-"""基于渲染中间特征的分模块蒸馏。"""
+"""用教师渲染时记录的子网络输入、条件和输出，分别蒸馏时长、音高和声码器。
+
+每条记录对应一次子网络调用。学生复用记录中的输入和条件，在需要时替换嵌入
+或转换归一化尺度。各子网络直接拟合自己的目标，梯度只经过本次调用及其输入
+用到的学生参数。声学模型单独提供，最后原样复制到输出目录。
+"""
 import argparse
 import json
 from pathlib import Path
@@ -15,6 +20,7 @@ from .runtime import atomic_save, digest, emit
 from .format import Model, replace_tensor, tensor
 from .network import Network
 
+# 沿用声库的文件名约定。f0_model 负责音高，pitch_model 存放声码器。
 FILES = {"duration": "timing_model.dnni", "pitch": "f0_model.dnni", "vocoder": "pitch_model.dnni"}
 OPERATORS = {"modm0", "modl0", "modl1", "modl3", "modl6", "_gnc1v0", "_ncwnv0"}
 
@@ -27,6 +33,7 @@ def at(model, path):
 
 
 def roots(node, path=()):
+    """沿子节点下标查找最外层算子。Network 会递归载入其内部算子，避免重复训练。"""
     if node.type in OPERATORS:
         yield path, node
     else:
@@ -35,6 +42,7 @@ def roots(node, path=()):
 
 
 def phoneset(node):
+    """返回音素表名称和四个列表，顺序对应 Phones.cs 的 Symbols、Categories、Unified、Classes。"""
     offset = 0
     def word():
         nonlocal offset
@@ -68,12 +76,15 @@ class Component(nn.Module):
     def __init__(self, student, teacher, role):
         super().__init__()
         self.student, self.teacher, self.role = student, teacher, role
+        # 记录用教师树的全局节点号标识调用。学生的编号可能不同，按从根出发的
+        # 子节点路径取对应网络，因此要求两棵树的这些路径具有相同语义。
         self.paths = {str(n.index): path for path, n in roots(teacher.root)}
         self.networks = nn.ModuleDict({key: Network(at(student, path)) for key, path in self.paths.items()})
         self.embeddings = nn.ParameterDict()
         self.embedding_nodes = {}
         self.teacher_embeddings = {}
         self.maps = {}
+        # 两个模型的音素嵌入标签不同。时长模型用 Symbols（列表 0），音高模型用 Classes（列表 3）。
         if role == "duration":
             self.add_embedding("phone", (3, 0), self.labels(student, (0, 1), 0), self.labels(teacher, (0, 1), 0))
             self.add_embedding("language", (2, 0), self.languages(student, (0, 0)), self.languages(teacher, (0, 0)))
@@ -83,9 +94,12 @@ class Component(nn.Module):
             self.add_embedding("phone", (0, 3, 0, 0), self.labels(student, (0, 0, 1), 3), self.labels(teacher, (0, 0, 1), 3))
             self.add_embedding("language", (0, 3, 1, 0), self.languages(student, (0, 0, 0)), self.languages(teacher, (0, 0, 0)))
             self.add_embedding("speaker", (0, 1))
+        # _ncwnv0 每层存三项，末层第三项只更新已不再使用的状态。
+        # 排除它后，训练循环才能用 grad is None 检查意外断开的梯度路径。
         for module in self.modules():
             if isinstance(module, Network) and module.kind == "_ncwnv0":
                 module.parts[module.stages * 3 - 1].requires_grad_(False)
+        # 将学生矩阵转为浮点稠密存储，使更新可以超出原量化范围或写入原有稀疏块之外。
         matrices = [n for module in self.modules() if isinstance(module, Network) for n in module.tensor_nodes]
         student.make_dense(matrices + [n for n in self.embedding_nodes.values() if n.type != "prim1"])
 
@@ -110,6 +124,11 @@ class Component(nn.Module):
             self.maps[key] = [source_labels.index(label) if label in source_labels else -1 for label in target_labels]
 
     def lookup(self, key, observed):
+        """从教师嵌入值反查类别，再按同名标签选取学生表中的列。
+
+        记录只含向量。按最大分量误差找最接近的教师列，容差用于检查匹配。
+        离散选列无需梯度，返回的 [时间步, 嵌入维度] 仍连着学生的可训练嵌入表。
+        """
         table = self.teacher_embeddings[key].T
         distance = (observed[:, None, :] - table[None, :, :]).abs().amax(dim=2)
         error, indices = distance.min(dim=1)
@@ -123,8 +142,12 @@ class Component(nn.Module):
     def inputs(self, key, x):
         path = self.paths[key]
         if self.role == "duration":
-            # duration 输入按语义重建，避免直接使用老师的嵌入下标。
+            # 对应 Timing.cs 的 EncodeIntervals，每个音素占 272 列。前 96 列依次是
+            # 音素、语言、距区间起点和终点的音素数（两种位置都封顶为 7）的嵌入。
             front_s, front_t = self.student.root.children[0], self.teacher.root.children[0]
+            # [96,128) 编码归一化的 ln(区间秒数 + 0.01)，[128,144) 编码归一化音高。
+            # 每段先存 sin 再存 cos，第一对的角度就是归一化值。atan2 只取回主值，
+            # 用全部频率重编码校验，避免将相差整圈的值误认成同一个标量。
             duration = torch.atan2(x[:, 96:97], x[:, 112:113])
             duration = normalize(front_s.children[2], normalize(front_t.children[2], duration, True))
             def encode(values, width):
@@ -136,6 +159,7 @@ class Component(nn.Module):
                 raise ValueError("Ambiguous pitch encoding in duration trace")
             lo_t, hi_t = struct.unpack("<ii", front_t.payload)
             lo_s, hi_s = struct.unpack("<ii", front_s.payload)
+            # 用教师的上下限还原音符编号，再转到学生范围。最后 128 列换成学生说话人向量。
             pitch = (torch.atan2(x[:, 128:129], x[:, 136:137]) * (hi_t - lo_t) + lo_t - lo_s) / (hi_s - lo_s)
             return torch.cat((self.lookup("phone", x[:, :32]), self.lookup("language", x[:, 32:64]),
                               self.lookup("position", x[:, 64:80]), self.lookup("position", x[:, 80:96]),
@@ -147,13 +171,16 @@ class Component(nn.Module):
             if path == (0, 3, 3):
                 return self.lookup("phone", x)
             if path == (0, 3, 4):
-                # 老师上下文中包含增强后的 speaker，保留增强量。
+                # 保留前 264 列上下文。中间 32 列减去教师说话人基向量后，
+                # 将剩余的增强量加到学生向量上。最后 32 列按语言标签重查。
                 speaker = x[:, 264:296] - self.teacher_embeddings["speaker"] + self.embeddings["speaker"]
                 return torch.cat((x[:, :264], speaker, self.lookup("language", x[:, 296:328])), dim=1)
         return x
 
     def target(self, y):
         if self.role == "duration":
+            # 时长网络预测的是区间内各音素的对数权重，换算到学生的输出尺度。
+            # 指数归一化和取整分帧留给推理端 Timing.DistributeFrames。
             return normalize(at(self.student, (0, 3)), normalize(at(self.teacher, (0, 3)), y, True))
         return y
 
@@ -166,6 +193,11 @@ class Component(nn.Module):
 
 
 def samples(directory, component):
+    """逐条重放教师网络。记录的输出用于校验，训练目标取自通过校验的重算值。
+
+    训练集和验证集都要覆盖该模块的全部网络。这里只缓存原始输入、条件和目标，
+    每次计算损失时用最新的学生嵌入重建输入，保留梯度路径。
+    """
     cases = []
     tag = format(int.from_bytes(component.teacher.root.tag, "little"), "x")
     teachers = {key: Network(at(component.teacher, path)).requires_grad_(False) for key, path in component.paths.items()}
@@ -251,6 +283,7 @@ def execute(args, acoustic, trace_hash, started_run):
                         acoustic=digest(acoustic), traces=trace_hash, lr=args.lr, threads=args.threads, version=1)
         def loss(case):
             key, x, condition, target = case
+            # 按目标均方值缩放，避免大幅值网络主导损失。分母下限限制目标接近零时的放大倍数。
             return (component.networks[key](component.inputs(key, x), condition) - target).square().mean() / target.square().mean().clamp_min(1e-4)
         @torch.no_grad()
         def evaluate():
@@ -275,6 +308,8 @@ def execute(args, acoustic, trace_hash, started_run):
         while step < args.steps and time.monotonic() - started_run < args.seconds:
             optimizer.zero_grad(set_to_none=True)
             total = 0.0
+            # 一步遍历全部训练记录，每条等权。逐条反传可及时释放计算图，
+            # 到所有网络都参与后再检查梯度、统一裁剪并更新一次参数。
             for case in train:
                 value = loss(case) / len(train)
                 if not bool(torch.isfinite(value)):
@@ -295,6 +330,7 @@ def execute(args, acoustic, trace_hash, started_run):
             step += 1
             save()
             emit(event="component_step", role=role, step=step, loss=total, validation=score)
+        # 检查点保留最新参数和优化器以供续训，导出使用验证损失最低的参数（可为初值）。
         component.load_state_dict(best)
         changed = sum(not torch.equal(initial[name], p) for name, p in component.named_parameters())
         output = component.export()

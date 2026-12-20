@@ -1,4 +1,8 @@
-"""可求导的 DNNI 声学网络。"""
+"""用 PyTorch 执行 DNNI 算子，并按 OpenSV.CSharp/Acoustic.cs 的顺序连接声学网络。
+
+每次处理一条序列，张量按 [时间步, 通道] 排列。音素编码器每步处理一个音素，
+frame_context 按时长展开后每步对应一帧（5 ms）。只有卷积内部临时加入批次维。
+"""
 
 import struct
 
@@ -11,6 +15,12 @@ from .format import MATRICES, replace_tensor, tensor
 
 
 class Network(nn.Module):
+    """递归解析一个算子子树，同时保留参数与原始 DNNI 节点的对应关系。
+
+    parts 按层组织子网络，可能与文件中的分组顺序不同。weights 和
+    tensor_nodes 则一一对应，导出时可直接定位每个矩阵在模型树中的位置。
+    """
+
     def __init__(self, node):
         super().__init__()
         self.node = node
@@ -89,6 +99,8 @@ class Network(nn.Module):
                 require(all(c.type == "cmpg1" and not c.payload for c in groups), "expected residual groups")
                 self.stages = len(groups[0].children)
                 require(self.stages > 0 and all(len(c.children) == self.stages for c in groups), "invalid stages")
+                # 文件按门控、跳连、残差分三组存储。这里改按层交错排列，
+                # 第 i 层占 parts[3*i:3*i+3]，可选的公共条件投影放在所有层之后。
                 for i in range(self.stages):
                     for j, group in enumerate(groups):
                         require(group.children[i].type == ("_gnc1v0" if j == 0 else "modl1"),
@@ -127,9 +139,12 @@ class Network(nn.Module):
         return torch.sigmoid(x)
 
     def gru(self, x, reverse=False):
+        """每条序列从零状态开始。反向分支算完后翻回原帧序，便于按通道拼接。"""
         h = x.new_zeros(self.weights[0].shape[0])
         output = []
         for frame in (x.flip(0) if reverse else x):
+            # 0..2 投影当前输入，3..5 投影上一时刻的隐状态。两组都按重置门、
+            # 更新门、候选状态排列。重置门作用于完整的隐状态投影，包含偏置 b[5]。
             q = [F.linear(frame if i < 3 else h, w) for i, w in enumerate(self.weights)]
             b = self.gru_biases
             reset = self.sigmoid(b[0] + b[3] + q[0] + q[3])
@@ -151,6 +166,8 @@ class Network(nn.Module):
         if k == "modl0":
             return F.linear(x, self.weights[0], self.bias)
         if k == "modl1":
+            # DNNI 为每个时间偏移存一张 [输出, 输入] 矩阵。按原顺序叠成
+            # [输出, 输入, 核宽]，再把帧序列临时转成 conv1d 的 [1, 通道, 时间]。
             kernel = torch.stack(list(self.weights), dim=2)
             if x.shape[0] + 2 * self.padding < self.dilation * (kernel.shape[2] - 1) + 1:
                 return x.new_empty((0, kernel.shape[0]))
@@ -167,6 +184,7 @@ class Network(nn.Module):
                     or condition.shape[1] != self.condition_channels):
                 raise ValueError("Missing or mismatched condition tensor")
         if k == "_gnc1v0":
+            # 条件投影在分半前相加，同时影响 tanh 候选值与 sigmoid 门值。
             y = self.parts[0](x)
             if self.condition_channels:
                 projected = self.parts[1](condition)
@@ -178,6 +196,8 @@ class Network(nn.Module):
             a, b = y.chunk(2, dim=1)
             return torch.tanh(a) * self.sigmoid(b)
         if k == "_ncwnv0":
+            # x 只供下一层使用，返回的 y 累加公共条件投影和各层跳连。
+            # 因此末层 residual(x) 不影响损失，末层 gate 和 skip 仍有梯度路径。
             y = self.parts[-1](condition) if self.condition_channels else x.new_zeros((x.shape[0], self.hidden_channels))
             for i in range(self.stages):
                 gate, skip, residual = self.parts[i * 3:i * 3 + 3]
@@ -256,6 +276,13 @@ class AcousticCore(nn.Module):
             raise ValueError("Unsupported speaker/style/language dimensions")
 
     def frame_context(self, normalized_phones, counts, language_indices, normalized_pitch):
+        """将 P 个音素与 T = sum(counts) 帧归一化的对数基频对齐，返回 [T, 144]。
+
+        音素特征和语言索引各有 P 行。重复编码后的音素向量，保留每帧独立的音高。
+        列区间依次为音素 [0,64)、音素内位置 [64,68)、音高 [68,72)、说话人
+        [72,104)、语言 [104,112) 和风格 [112,144)。仅训练向量时，训练循环
+        会在缓存的上下文中重新拼入说话人和风格向量，以保留这两路梯度。
+        """
         encoded = self.networks["phoneme_encoder"](normalized_phones)
         if encoded.shape != (len(counts), 64) or self.speaker.numel() != 32 or self.style.numel() != 32:
             raise ValueError("Unsupported context dimensions")
@@ -264,6 +291,8 @@ class AcousticCore(nn.Module):
         if (len(language_indices) != len(counts)
                 or any(i < 0 or i >= self.language.shape[1] for i in language_indices)):
             raise ValueError("Invalid language indices")
+        # 多帧音素包含首尾两个端点，单帧取中点。位置和音高各用四个相差
+        # 四分之一周期的余弦值表示，展平时保留前四列位置、后四列音高的顺序。
         positions = torch.cat([torch.linspace(0, 1, n, device=encoded.device, dtype=encoded.dtype)
                                if n > 1 else encoded.new_tensor([0.5]) for n in counts])
         counts_tensor = torch.tensor(counts, device=encoded.device)
@@ -285,18 +314,23 @@ class AcousticCore(nn.Module):
         return [p for p in self.parameters() if p.requires_grad]
 
     def forward(self, frame_context, noise):
+        """由帧上下文和固定的样本噪声预测 [T, 71]，不在网络内重新采样。"""
         if frame_context.shape[1] != 144 or noise.shape != (frame_context.shape[0], 4):
             raise ValueError("Expected context [T,144], explicit standard Gaussian noise [T,4]")
         n = self.networks
         context = n["context_network"](frame_context)
         projected = n["context_projection"](frame_context)
         latent_input = n["latent_projection"](projected)
+        # 对应推理端 BuildControls(1)。扩散与引导各用 32 对正余弦编码，
+        # 所有帧共享控制量。256 维上下文、128 维控制量和 4 维半幅噪声组成条件。
         index = torch.arange(32, device=context.device, dtype=context.dtype)
         frequency = torch.exp2(index * (-26.575424194335938 / 64))
         diffusion = 64 * 0.995 * frequency
         guidance = 64 * frequency
         controls = torch.cat((diffusion.sin(), diffusion.cos(), guidance.sin(), guidance.cos()))
         condition = torch.cat((context, controls.expand(context.shape[0], -1), noise * 0.5), dim=1)
+        # 潜变量为频谱预测提供条件，预测出的频谱再作为辅助分支的条件。
+        # 辅助特征的梯度也会回传到前两级。输出顺序为辅助 2 列、频谱 64 列、辅助 5 列。
         latent = n["latent_head"](n["latent_network"](latent_input, condition))
         spectrum = n["spectral_head"](n["spectral_network"](context, latent))
         auxiliary = n["auxiliary_head"](n["auxiliary_network"](context, spectrum))

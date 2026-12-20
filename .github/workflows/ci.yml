@@ -59,7 +59,8 @@ jobs:
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             python_bin=training/.venv/Scripts/python.exe
           fi
-          "$python_bin" -B -m unittest discover -s scripts -p 'test_*.py' -v
+          "$python_bin" -m pip install 'pytest>=8,<10'
+          "$python_bin" -B -m pytest -q scripts
 
       - name: Build RynthV including the Windows desktop editor
         if: runner.os == 'Windows'

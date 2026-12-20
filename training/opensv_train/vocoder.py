@@ -1,4 +1,9 @@
-"""可微分声码器，保持推理时的滤波与激励结构。"""
+"""音频监督使用的可微分声码器，对应 OpenSV.CSharp 的 Vocoder、Excitation 和 Residual。
+
+decode 将声学模型输出与外部基频合成 [T, 72]。Vocoder 分别生成周期激励、
+噪声残差和调幅激励，三路独立滤波后相加，输出 T * hop 个单声道采样点。
+训练时冻结声码器参数，但保留波形损失到声学特征的梯度路径。
+"""
 
 import math
 import struct
@@ -30,6 +35,11 @@ class Normalizer(nn.Module):
 
 
 def decode(normalizer, features, log_f0):
+    """还原 [T, 71] 声学特征，在清浊标志后插入 [T, 1] 的基频（自然对数转 Hz）。
+
+    其余列按 1 个辅助量、64 个频谱量、5 个辅助量排列。清浊判定使用硬阈值，
+    该列无法从波形损失获得梯度。连续量超出 clamp 范围时梯度也会被截断。
+    """
     x = normalizer(features, inverse=True)
     return torch.cat(((x[:, :1] > .5).to(x.dtype), log_f0.exp(),
                       x[:, 1:2].clamp(.01, 3), x[:, 2:66], x[:, 66:].clamp(0, 1)), 1)
@@ -37,10 +47,16 @@ def decode(normalizer, features, log_f0):
 
 @lru_cache(maxsize=1)
 def knots():
+    """预计算 Liljencrants–Fant 声门脉冲参数表，以一个基频周期为时间单位。
+
+    256 行按形状参数 Rd 从 0.01 到 6 等比取样。每行依次存 Rd、闭合时刻、
+    峰值时刻、回落时间参数 Ra，以及 ln(衰减率 / 0.005) 和 ln(增长率 / 0.005)。
+    """
     values = []
     for i in range(256):
         rd = .01 * 600 ** (i / 255)
         ra = 1e-6 if rd < .21 else (4.8 * rd - 1) / 100 if rd < 2.7 else .323 / rd
+        # 与推理端 MakeKnot 一致，从表中下标 209（Rd 约 1.89）起换用另一组拟合公式。
         if i < 209:
             rk = (22.4 + 11.8 * rd) / 100
             rg = .25 * rk / (.11 * rd / (.5 + 1.2 * rk) - ra)
@@ -51,6 +67,8 @@ def knots():
         peak = .5 / rg
         closing = peak * (1 + rk)
         tail = 1 - closing
+        # 先二分求回落段衰减率 d，使 (1 - exp(-tail*d)) / d = Ra。
+        # 再用回落段面积约束开启段的增长率 g，使一周期内声门流量导数的积分为零。
         lo, hi = 0, 1 / ra
         for _ in range(80):
             d = (lo + hi) / 2
@@ -78,6 +96,10 @@ def knots():
 
 
 def lf_parameters(shape):
+    """按每帧 Rd 查表，返回 [T, 5]。选区间是离散操作，区间内的权重 t 对 Rd 可导。
+
+    前三项线性插值，两个速率在对数域插值后再恢复原尺度。
+    """
     table = knots().to(shape.device)
     upper = torch.searchsorted(table[:, 0].contiguous(), shape.contiguous(), right=True)
     left, right = table[(upper - 1).clamp(0, 255)], table[upper.clamp(0, 255)]
@@ -88,6 +110,7 @@ def lf_parameters(shape):
 
 
 def lf_spectrum(p, harmonic):
+    """合并开启段和回落段的复频谱，得到 [帧数, 谐波数]。harmonic 从 1 起，不含直流。"""
     closing, peak, ra, decay, growth = (v[:, None] for v in p.unbind(1))
     w = 2 * math.pi * harmonic
     sw = math.pi / peak
@@ -103,6 +126,7 @@ def lf_spectrum(p, harmonic):
 
 
 def overlap(signal, hop, offset, length):
+    """将第 f 帧的第 offset 个采样点（从 0 计）对齐到 f * hop，重叠处累加，越界处舍弃。"""
     indices = torch.arange(signal.shape[0], device=signal.device)[:, None] * hop
     indices = indices + torch.arange(signal.shape[1], device=signal.device) - offset
     valid = (indices >= 0) & (indices < length)
@@ -110,19 +134,30 @@ def overlap(signal, hop, offset, length):
 
 
 def excitation(shape, f0, voiced, hop, period, gain):
+    """按帧合成谐波，返回周期激励波形和每帧累计的基频周期数。
+
+    period 是每帧的秒数，hop 是每帧的采样点数。每帧生成长 2 * hop 的 Hann 窗，
+    窗中心对准 f * hop。清音帧的激励乘零，相位仍按该帧的正基频推进。
+    """
     width = 2 * hop
+    # 两个长 width 的序列做线性卷积至少需要 2 * width - 1 个点，向上取 2 的幂。
     n = 1 << (2 * width - 2).bit_length()
     rate = np.float32(hop) / np.float32(period)
     increment = (f0 * period).double()
     phases = increment.cumsum(0)
+    # 只保留不超过奈奎斯特频率的谐波。h 从 1 开始，频谱第 0 列是基频，
+    # 用它校准相位，第 1 列（二次谐波）的模用于幅度归一化。
     count = (.5 * float(rate) / f0).long().clamp(max=width)
     p = lf_parameters(shape)
     h = torch.arange(1, width, device=f0.device, dtype=torch.float64)
     spectrum = lf_spectrum(p, h)
     reference = spectrum[:, 0].angle()
     scale = .1 * float(rate) / (f0.double() * count.clamp_min(1).double() * spectrum[:, 1].abs())
+    # phases 已含本帧增量，对应窗中心。回退一帧得到窗左端的相位（弧度）。
     phase = 2 * math.pi * (phases.remainder(1) - increment)
     i = torch.arange(width, device=f0.device, dtype=torch.float64)
+    # 谐波 h 在采样点 i 的相位含有乘积 h*i。利用 2hi = h² + i² - (i-h)²
+    # 将逐点谐波求和改写为啁啾卷积，即使 F0 不落在 FFT 频点上也能合成。
     chirp = torch.exp(1j * math.pi * f0.double()[:, None] / float(rate) * i.square())
     a = spectrum * torch.exp(1j * h * (phase - reference)[:, None]) * chirp[:, 1:]
     a = a * (h <= count[:, None])
@@ -139,6 +174,11 @@ def excitation(shape, f0, voiced, hop, period, gain):
 
 @lru_cache(maxsize=16)
 def gaussian_noise(frames, bands):
+    """复现 Residual.Noise 从种子 1 开始的子带噪声，与声学网络的四维噪声相互独立。
+
+    极坐标法每次产生两个高斯样本，按帧逐子带依次使用。保留 float32 中间值和
+    配对顺序，以便与推理端逐样本核对。
+    """
     state, spare = 1, None
     result = []
     f = np.float32
@@ -215,23 +255,35 @@ class Vocoder(nn.Module):
         self.requires_grad_(False)
 
     def noise(self, x, source):
+        """在子带上预测残差，再用合成滤波器组还原成与 source 等长的波形。
+
+        每隔 bands 个采样点做一次分析，每个声学帧对应 factor = hop / bands
+        个子带时间步。网络在每步接收 bands 路激励分析值和同样多的高斯噪声。
+        """
         bands, width = self.analysis.shape
         factor = self.hop // bands
         frames = len(x) * factor
+        # first 决定降采样从哪一点开始，bands // 2 - 1 是推理端跳过的起始步数。
+        # 此处索引先定位分析窗的右端，再回退 width - 1 取得整窗，越界补零。
         first = bands - 1 - (width // 2) % bands
         indices = first + (torch.arange(frames, device=x.device)[:, None] + bands // 2 - 1) * bands
         indices = indices - (width - 1) + torch.arange(width, device=x.device)
         signals = source[indices.clamp(0, len(source) - 1)] * ((indices >= 0) & (indices < len(source)))
         noise = gaussian_noise(frames, bands).to(x.device)
         inputs = torch.cat((signals @ self.analysis.T, noise), 1)
+        # 将每组 factor 步的中心对齐到一个声学帧。偶数步的中心落在两步之间，
+        # 需补半步再做线性插值。超出首尾的条件取最近帧的值。
         positions = (torch.arange(frames, device=x.device) - factor // 2 + (.5 if factor % 2 == 0 else 0)) / factor
         left = positions.floor().long()
         mix = (positions - left)[:, None]
         condition = x[left.clamp(0, len(x) - 1)] * (1 - mix) + x[(left + 1).clamp(0, len(x) - 1)] * mix
         y = self.projection(self.residual(inputs, condition))
+        # 门控模式预测每个子带通过的噪声比例，关闭门控时直接使用网络预测的幅度。
         if self.gate:
             y = noise * y.sigmoid()
         filtered = y @ self.synthesis
+        # 延迟补偿将每个合成窗的负起点移到 0。开头若干窗都从第 0 个样本累加，
+        # 与 overlap 按采样点丢弃负索引的边界处理不同。
         latency = (self.synthesis.shape[1] - 1) // 2
         indices = (torch.arange(frames, device=x.device) * bands - latency).clamp_min(0)[:, None]
         indices = indices + torch.arange(self.synthesis.shape[1], device=x.device)
@@ -239,8 +291,11 @@ class Vocoder(nn.Module):
         return source.new_zeros(len(source)).scatter_add(0, indices[valid], filtered[valid])
 
     def filter(self, values, source):
+        """用每帧预测的倒谱系数构造复频率响应，对一路激励做时变滤波。"""
         n = 1 << (4 * self.hop - 2).bit_length()
         half = values.shape[1] // 2
+        # 倒谱按 10 / (1 + |阶数|) 缩放，零阶与正阶放在开头，负阶放在末尾。
+        # 中间补零后做 FFT 得到复对数响应，取复指数一起恢复幅度和相位。
         first = 10 * values[:, :half + 1] / torch.arange(1, half + 2, device=values.device)
         last = 10 * values[:, half + 1:] / torch.arange(half, 1, -1, device=values.device)
         cepstrum = torch.cat((first, values.new_zeros(len(values), n - 2 * half), last), 1)
@@ -251,12 +306,15 @@ class Vocoder(nn.Module):
         signal = source[indices.clamp(0, len(source) - 1)] * ((indices >= 0) & (indices < len(source))) * window
         signal = F.pad(signal, ((n - 2 * self.hop) // 2,) * 2)
         filtered = torch.fft.irfft(torch.fft.rfft(signal) * response, n=n)
+        # 输入的 Hann 窗宽为 2 * hop，滤波后保留全部 n 点，只在两端各渐变 16 点。
+        # 叠加时中心偏移随补零变为 n // 2。
         edge = values.new_ones(n)
         edge[:16] = torch.arange(1, 17, device=values.device) / 16
         edge[-16:] = torch.arange(15, -1, -1, device=values.device) / 16
         return overlap(filtered * edge, self.hop, n // 2, len(source))
 
     def forward(self, inputs):
+        """将 [T, 72] 解码特征合成为波形。清音帧也要有正基频，供取对数和累计相位。"""
         if inputs.ndim != 2 or inputs.shape[1] != 72 or not 0 < len(inputs) <= 32768:
             raise ValueError("Invalid vocoder input shape")
         if not bool(inputs.isfinite().all()) or not bool((inputs[:, 1] > 0).all()):
@@ -266,6 +324,8 @@ class Vocoder(nn.Module):
         x = self.normalizer(torch.cat((voiced[:, None], f0.log()[:, None], inputs[:, 2:]), 1), clamp=True)
         shape = 2.9 * self.shape(x).sigmoid()[:, 0] + .1
         condition = self.condition(x)
+        # 每个预测头输出三路各 [first, end) 的系数。重叠区按各自的淡入淡出
+        # 权重相加，三路的顺序必须与末尾送入 filter 的三种激励一致。
         spectra = x.new_zeros(len(x), 3, self.bins)
         for network, (first, end, fade_in, fade_out) in zip(self.heads, self.bands):
             width = end - first
@@ -276,6 +336,8 @@ class Vocoder(nn.Module):
                 weights[-fade_out:] = torch.arange(fade_out - 1, -1, -1, device=x.device) / (fade_out - 1)
             spectra = spectra + F.pad(network(condition).reshape(len(x), 3, width) * weights, (first, self.bins - end))
         source, phases = excitation(shape, f0, voiced, self.hop, self.period, self.gain)
+        # 每个调制频率为 F0 * ratio。参数前半为对数幅度，后半为相位偏移（弧度）。
+        # 与推理端一致，先将累计周期数舍入到 float32，再按窗中心向两侧推算相位。
         parameters = self.modulation(condition).double()
         ratios = self.ratios.double()
         count = len(ratios)
@@ -291,6 +353,7 @@ class Vocoder(nn.Module):
 
 
 def spectral_loss(audio, target):
+    """对三个窗长等权平均。相对谱误差衡量整体幅度拟合，对数幅度差兼顾较弱的频谱成分。"""
     losses = []
     for size in (256, 512, 1024):
         window = torch.hann_window(size, device=audio.device)
@@ -319,10 +382,11 @@ def mel_bank(rate, size, count, low=40.0, high=16000.0, device="cpu"):
 
 
 def mel_spectral_loss(audio, target, rate=48000, floor_db=-60.0):
-    """Log distance on a mel axis up to 16 kHz, above a floor relative to the clip level, plus spectral convergence.
+    """对数距离在 40 Hz 至 16 kHz 的 Mel 频带上计算，谱收敛项仍使用线性频率。
 
-    The linear-frequency log term of spectral_loss spends two thirds of its weight above 8 kHz; this one follows
-    hearing, and the floor stops inaudible detail from counting as much as the voice.
+    在 48 kHz 采样率下，线性频点约有三分之二高于 8 kHz。Mel 投影让低频获得
+    更细的分辨率。以目标片段的 Mel 幅度峰值为基准，将 floor_db 按幅度比换算
+    后加到两侧，再取对数，减小微弱成分的影响。两组窗长分别平均后相加。
     """
     def magnitude(x, size):
         window = torch.hann_window(size, device=x.device)
