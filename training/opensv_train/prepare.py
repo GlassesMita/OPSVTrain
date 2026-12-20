@@ -16,6 +16,7 @@ import torch
 from .audio import read_wav
 from .engine import default_engine
 from .format import Model
+from .pitch_check import check_pitch, pitch_warning
 from .runtime import digest, emit
 from .score import load_score
 from .segments import annotated_segments
@@ -70,7 +71,12 @@ def alignment(audio, rate, intervals, offset):
         warnings.append(f"预计音符区只有 {recall:.0%} 检测到声音，请检查缺失片段或时间错位。")
     if recall < .2:
         errors.append("音符与有声区明显不匹配，修正后再导入。")
-    return warnings, errors, dict(audio_coverage=coverage, note_coverage=recall)
+    metrics = dict(audio_coverage=coverage, note_coverage=recall)
+    if not errors:
+        metrics["pitch"] = check_pitch(audio, rate, intervals, offset)
+        if warning := pitch_warning(metrics["pitch"]):
+            warnings.append(warning)
+    return warnings, errors, metrics
 
 
 def crop(audio, first, length):
@@ -154,8 +160,14 @@ def prepare(args):
             warnings.append(f"片段 {index + 1} 无法提取可靠音高，已跳过。")
             continue
         times = np.arange(frames) * .005
-        log_f0 = np.interp(times, measured.xs()[voiced], np.log(f0[voiced])).astype(np.float32).reshape(-1, 1)
-        difference = np.abs(np.interp(measured.xs()[voiced], times, condition["log_f0"]) - np.log(f0[voiced])) * 12 / np.log(2)
+        voiced_times = measured.xs()[voiced]
+        # np.interp 在有声区外沿用端点值。无声尾部的填充值不能当作实测高音。
+        log_f0 = np.interp(times, voiced_times, np.log(f0[voiced])).astype(np.float32).reshape(-1, 1)
+        difference = np.abs(np.interp(voiced_times, times, condition["log_f0"]) - np.log(f0[voiced])) * 12 / np.log(2)
+        tail = max(0., float(times[-1] - voiced_times[-1]))
+        if tail >= .2 and difference[-1] >= 9:
+            warnings.append(f"片段 {index + 1} 尾部 {tail:.2f} 秒沿用末个有声帧的基频，"
+                            "该帧偏离谱面至少 9 半音，请复核尾音和静音区。")
         if np.median(difference) > 2:
             warnings.append(f"片段 {index + 1} 实测音高与音符偏差较大，请检查移调、错位或音高提取。")
         name = f"segment-{index + 1:04d}"
@@ -165,7 +177,8 @@ def prepare(args):
                  pitch=normalizer(torch.from_numpy(log_f0)).detach().numpy(), log_f0=log_f0)
         wavfile.write(root / f"{name}.wav", target_rate, waveform)
         samples.append(dict(id=name, features=f"{name}.npz", audio=f"{name}.wav"))
-        report["segments"].append(dict(id=name, start=start, end=start + frames * .005))
+        report["segments"].append(dict(id=name, start=start, end=start + frames * .005,
+                                       f0_tail_fill_seconds=round(tail, 4)))
         emit(event="segment", count=len(samples))
     if getattr(args, "align", False) and samples:
         from .align import Aligner
@@ -214,7 +227,8 @@ def prepare_batch(args, pairs):
         return prepare(argparse.Namespace(**{**vars(args), **pairs[0]}))
     root = Path(args.output)
     root.mkdir(parents=True, exist_ok=False)
-    report = dict(warnings=[], errors=[], segments=[], train_samples=0, validation_samples=0, seconds=0)
+    report = dict(warnings=[], errors=[], segments=[], source_metrics=[],
+                  train_samples=0, validation_samples=0, seconds=0)
     samples, seen, sources = [], set(), set()
     boundary = len(pairs) - max(1, round(len(pairs) * .2))
     for index, pair in enumerate(pairs):
@@ -223,6 +237,7 @@ def prepare_batch(args, pairs):
         emit(event="source", current=index + 1, total=len(pairs))
         prepare(argparse.Namespace(**{**vars(args), **pair, "output": destination, "defer_split": True}))
         part = json.loads((destination / "preparation.json").read_text(encoding="utf-8"))
+        report["source_metrics"].append(part["metrics"])
         if part["audio_sha256"] in sources:
             part["errors"].append("重复的源 WAV，请移除重复材料。")
         sources.add(part["audio_sha256"])

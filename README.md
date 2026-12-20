@@ -54,7 +54,31 @@ dotnet build RynthV.CSharp/RynthV.slnx -c Release -warnaserror
 .\RynthV.CSharp\Desktop\bin\Release\net10.0-windows\RynthV.exe
 ~~~
 
-[持续集成](.github/workflows/ci.yml)配置 Windows 与 Linux 两个平台的 CPU 训练自检，以及 Windows 桌面编译。工作流使用生成的数值输入，无需配置私有素材或访问密钥。
+## 二次开发
+
+追踪训练流程可从 [session.py](scripts/session.py) 的工作目录状态开始，再看 [prepare.py](training/opensv_train/prepare.py) 如何按谱切片。录音与音符的偏差检查在 [pitch_check.py](training/opensv_train/pitch_check.py)。[本机网页入口](training/opensv_train/gui.py) 处理 HTTP 请求，[gui_jobs.py](training/opensv_train/gui_jobs.py) 管理任务、子进程和停止请求。
+
+| 需要理解的计算 | 实现与对照 |
+| --- | --- |
+| 网络算子、卷积边界与 GRU 门控 | [PyTorch](training/opensv_train/network.py) 和 [C#](OpenSV.CSharp/Engine/Runtime/Network.cs) |
+| 72 维声学特征怎样变成波形、频谱损失怎样反传 | [可微声码器](training/opensv_train/vocoder.py) 和 [C# 合成模块](OpenSV.CSharp/Engine/Synthesis) |
+| 教师与学生的音素嵌入和归一化如何对应 | [子网络蒸馏](training/opensv_train/components.py) 和 [数值测试](scripts/test_model_math.py) |
+
+先按快速开始完成安装。以下命令中的 `python` 指 `training/.venv` 中的解释器。Windows 可直接使用 `training/.venv/Scripts/python.exe`，Linux 可用 `training/.venv/bin/python`。
+
+~~~sh
+python -m unittest discover -s scripts -p "test_*.py"
+~~~
+
+需要单独调试某个算子时，可以在开发环境中安装 pytest，复用同一套测试。训练用户无需安装它。
+
+~~~sh
+python -m pip install "pytest>=8,<10"
+python -m pytest -q scripts
+python -m pytest -q scripts/test_model_math.py -k gru
+~~~
+
+[持续集成](.github/workflows/ci.yml)在 Windows 和 Linux 上运行 CPU 自检和 pytest，并在 Windows 构建桌面端。默认测试使用程序生成的数据。带索引底模的可选导出检查见[实测说明](TEST_ENVIRONMENT.md)。
 
 ## 来源与许可
 

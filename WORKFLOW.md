@@ -28,6 +28,7 @@ https://github.com/GlassesMita/OPSVTrain
 许可 [许可原文或明确的使用条件]
 
 在仓库外建立工作目录并跑通自检。保留原始素材，检查打标、音高和对齐。
+如果提示疑似八度错位，请对照原音复核。不要自动移调或把错位素材用于正式训练。
 确认训练集和验证集可用后开始训练。按最佳验证结果导出 NOFS 和 WAV。
 核对权重变化，试听高低音、长音和字头。确认 SV 已退出且目标无冲突后再侧载。
 由你直接导入头像和透明 PNG 立绘原图，按我的条件整理 LICENSE.txt。
@@ -146,15 +147,26 @@ python scripts/session.py label --voice ../local-lab/base.nofs --for-sv --data .
 - 用 `--data` 时，查看工作目录下的 `labels/labels.json`、`labels/pairs.json` 和 `labels/drafts/`。音节数、稳定性或覆盖率不达标会中止，配对清单不会保留上次的可用结果。音频覆盖率低于 75% 或音符覆盖率低于 55% 时先检查错位、休止和漏唱。
 - 先修订草稿 SVP 或准备准确谱面，再重跑相同的 `label`。同一输入会保留手工修改。换录音、歌词或语言时，可在当前对话里用 `setup --reuse-env --work "../local-lab/新项目"` 初始化独立工作目录，之后沿用这个 `--work`，避免混用旧草稿。自动音符和 DTW 音素边界都需要检查，连唱、滑音和一字多音优先使用同步谱。
 - `status` 给出当前 `job`。检查其中的 `dataset/preparation.json` 和 WAV 切片。确保训练、验证集均非空，抽听字头、尾音及高低音。多组切片在各 `source-*` 子目录。重跑会产生新的编号任务，上一轮产物保留在原处。
+- **配对成功还要核对音高。** `status` 中的 `pitch_review` 列出疑似八度错位的材料。`median_semitones` 是干声相对谱面的有符号偏差，约 `-12` 表示比谱面低一个八度。先听原音并核对调性、时间偏移和提取结果。确认谱面有误时修正副本再打标，保留原件。详见[音高诊断](TRAINING.md#音高诊断)。
 
 ### 3　训练与续训
 
 ~~~sh
-python scripts/session.py train --device cpu --threads 4 --steps 100 --embed-steps 10 --save-every 10
+python scripts/session.py train --device cpu --threads 4 --steps 100 --embed-steps auto --save-every 10 --strict-pitch
 python scripts/session.py status
 ~~~
 
-示例先训练 10 步向量，随后训练声学网络。步数供首次试验，按验证集和实际试听决定是否增加。检查 `run/report.json`、`export.json`、`trained.nofs` 与 `preview.wav`。首份默认试听使用第一份规范化工程。建议用独立短谱检查训练集未覆盖的高音，确保高音清楚、音色连贯、没有削波或明显失声。
+上面的命令用于正式训练。`--strict-pitch` 遇到疑似八度错位会在启动训练前停止。默认只提示，便于使用已知有偏差的测试数据检查导出链路。识别出错时先核对录音和谱面，再决定是否使用这些素材。
+
+只想用 CPU 验证流程时，可以改用下面的 5 步短训。两条命令选一条即可。
+
+~~~sh
+python scripts/session.py train --device cpu --threads 4 --steps 5 --embed-steps auto --save-every 1
+~~~
+
+`--embed-steps auto` 会随总步数调整向量预热时长。5 步预热 1 步，100 步预热 10 步，只有 1 步时不预热。省略此参数仍默认不预热。续训沿用首次确定的步数。开发机各阶段耗时见[实测记录](TEST_ENVIRONMENT.md#开发机训练配置与耗时)。
+
+检查 `run/report.json`、`export.json`、`trained.nofs` 与 `preview.wav`。默认试听使用第一份规范化工程。建议用独立短谱检查训练集未覆盖的高音，确保高音清楚、音色连贯、没有削波或明显失声。
 
 ~~~sh
 python scripts/session.py train --resume --steps 200

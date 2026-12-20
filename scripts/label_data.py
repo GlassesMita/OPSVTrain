@@ -266,6 +266,9 @@ def main():
     except (ValueError, OSError) as error:
         parser.error(str(error))
     print(f"{result['matched']}/{result['total']} 组完成配对，{result['drafts']} 份草稿。详见 {args.output / 'labels.json'}")
+    for item in result["items"]:
+        for warning in item.get("warnings", []):
+            print(f"{Path(item['audio']).name} — {warning}", file=sys.stderr)
     for error in result["errors"]:
         print(error, file=sys.stderr)
     if not result["ready"]:

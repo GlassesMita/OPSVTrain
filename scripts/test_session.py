@@ -144,6 +144,28 @@ class SessionTests(unittest.TestCase):
                 self.assertEqual(list(self.database.iterdir()), [])
                 self.assertEqual(list(other.iterdir()), [])
 
+    def test_delivery_is_normalized_after_checking_original_database(self):
+        self.state.update(phase="trained", export=self.receipt)
+        target = self.work / ".." / self.database.name
+        self.sideload("--database", str(target))
+        self.assertEqual(Path(self.state["delivery"]["path"]).parent.parent, self.database)
+        with mock.patch.object(session.bank, "_linked", side_effect=lambda p: p == self.work):
+            with self.assertRaises(session.bank.FormatError):
+                self.sideload("--database", str(target))
+
+    def test_pitch_check_and_invalid_warmup_never_start_training(self):
+        for review in (None, [dict(source=1, median_semitones=-11.0)]):
+            if review:
+                self.state["pitch_review"] = review
+            with self.assertRaises(ValueError):
+                session.training(self.args("train", "--strict-pitch"), self.state)
+        with self.assertRaisesRegex(ValueError, "embed-steps"):
+            session.training(self.args("train", "--steps", "5", "--embed-steps", "10"), self.state)
+        self.assertEqual(self.state["phase"], "prepared")
+        self.run.assert_not_called()
+        session.training(self.args("train", "--steps", "5", "--embed-steps", "auto"), self.state)
+        self.assertEqual(self.state["phase"], "trained")
+
     def test_train_requires_completed_label_and_current_materials(self):
         args = self.args("train")
         with self.assertRaises(ValueError):

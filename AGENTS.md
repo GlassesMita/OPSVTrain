@@ -8,7 +8,7 @@
 
 1. 配置环境。检查 Python 与 .NET，运行 `python scripts/session.py setup`。继续旧任务先用 `status`，自检可用 `setup --reuse-env`。
 2. 数据打标。确认自有底模、语言、独唱干声、歌词或同步谱面以及发音条件。目标为 SV 时使用 `label --for-sv`。核对覆盖率、音高、对齐及切片，说明需要修正的具体材料。保留原始录音和人工修改，不凭空填写唱词。
-3. 训练和导出。用 `train` 或 `train --resume`，读取最佳步数和最新导出记录，检查试听。特别抽查高音、长音和字头。权重没变时不能当作新库交付。确认原始材料有更新时重新打标。
+3. 训练和导出。查看 `status` 的 `pitch_review` 和准备报告。疑似八度错位时先听原音，禁止盲目移调。正式训练建议用 `train --strict-pitch`，缩短试验预算时可用 `--embed-steps auto`。续训用 `train --resume`。读取最佳步数和最新导出记录，特别抽查高音、长音和字头。权重没变时不能当作新库交付。确认原始材料有更新时重新打标。
 4. 侧载。按 [SIDELOAD.md](SIDELOAD.md) 核对用户数据库和版本，运行 `sideload`。保留用户未保存的编辑器工程和已安装的其他声库。确认 `delivery.path` 指向本次 NOFS。
 
 ## 附件由你直接完成

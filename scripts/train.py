@@ -15,6 +15,15 @@ sys.path.insert(0, str(TRAINING))
 from opensv_train.engine import default_engine
 
 
+def parse_warmup(value):
+    if value == "auto":
+        return value
+    try:
+        return int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected a nonnegative integer or auto") from exc
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -43,7 +52,8 @@ def parse_args():
     job.add_argument("--threads", type=int)
     job.add_argument("--save-every", type=int)
     job.add_argument("--lr", type=float, help="Override the backend's learning rate")
-    job.add_argument("--embed-steps", type=int, help="Start acoustic training with this many vector-only steps")
+    job.add_argument("--embed-steps", type=parse_warmup,
+                     help="Vector-only steps before acoustic training, or auto for 10%% (1–10 steps when possible)")
     job.add_argument("--embed-lr", type=float, help="Learning rate during vector-only warm-up, default 0.003")
     preview = job.add_mutually_exclusive_group()
     preview.add_argument("--preview", type=Path, help="Preview SVP, defaults to the first normalized score")
@@ -135,7 +145,7 @@ def training_options(args, saved):
         options.update(lr=None, embed_steps=0, embed_lr=0.003)
     for name in defaults:
         value = getattr(args, name)
-        if value is None:
+        if value is None or (name == "embed_steps" and value == "auto" and args.resume):
             continue
         if args.resume and name in fixed and options[name] != value:
             flag = name.replace("_", "-")
@@ -147,9 +157,18 @@ def training_options(args, saved):
         raise ValueError("Training limits must be positive")
     if not 0 < options["lr"] < 1 or not 0 < options["embed_lr"] < 1:
         raise ValueError("Learning rates must be between 0 and 1")
+    # Store the resolved number. Increasing the cumulative target on resume
+    # must never restart warm-up or change the checkpoint's optimizer contract.
+    if options["embed_steps"] == "auto":
+        steps = options["steps"]
+        options["embed_steps"] = (min(10, max(1, steps // 10))
+                                  if options["scope"] == "acoustic" and steps > 1 else 0)
     warmup = options["embed_steps"]
     if warmup < 0 or warmup >= options["steps"] or (warmup and options["scope"] != "acoustic"):
-        raise ValueError("--embed-steps requires acoustic scope and must be smaller than --steps")
+        if args.resume:
+            raise ValueError(f"Resume keeps {warmup} warm-up steps. Increase the cumulative --steps target.")
+        raise ValueError(f"--embed-steps {warmup} requires acoustic scope and must be below "
+                         f"--steps {options['steps']}. Use --embed-steps auto or 0.")
     if args.embed_lr is not None and not warmup:
         raise ValueError("--embed-lr needs a positive --embed-steps value")
     return options

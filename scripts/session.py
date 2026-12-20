@@ -141,11 +141,21 @@ def label(args, state):
     report = read(job / "dataset/preparation.json")
     if report["errors"] or not report["train_samples"] or not report["validation_samples"]:
         raise ValueError(f"请修正数据并重新 label，详见 {job / 'dataset/preparation.json'}")
-    state.update(phase="prepared", annotations=annotations,
+    metrics = report.get("source_metrics", [report.get("metrics", {})])
+    review = [dict(source=i, **m["pitch"]) for i, m in enumerate(metrics, 1)
+              if m.get("pitch") and m["pitch"]["possible_octave"]]
+    state.update(phase="prepared", annotations=annotations, pitch_review=review,
                  sources=source_digests(read(job/"inputs.json"), annotations),
                  training=report["train_samples"], validation=report["validation_samples"])
+    show_pitch_review(state)
     print(f"已准备训练 {state['training']} 段，验证 {state['validation']} 段。"
           f"请抽听切片并检查 {job / 'dataset/preparation.json'}，修订后重新 label。")
+
+
+def show_pitch_review(state):
+    for item in state.get("pitch_review", []):
+        print(f"材料 {item['source']} 疑似八度错位，干声相对谱面 {item['median_semitones']:+.2f} 半音。"
+              "请核对原音与谱面，未自动移调。", flush=True)
 
 
 def training(args, state):
@@ -155,11 +165,20 @@ def training(args, state):
     settings = read(job / "inputs.json")
     if source_digests(settings, state.get("annotations", ())) != state["sources"]:
         raise ValueError("素材、标注或词典有变动，请重新执行 label")
+    show_pitch_review(state)
+    if args.strict_pitch and "pitch_review" not in state:
+        raise ValueError("此任务尚无音高复核记录。请重新 label 后再使用 --strict-pitch。")
+    if args.strict_pitch and state.get("pitch_review"):
+        raise ValueError("严格检查发现疑似八度错位，未启动训练。请复核并在修订后重新 label。")
     resume = (job / "run/latest.pt").is_file()
     if resume and not args.resume:
         raise ValueError("此任务已有检查点。续训用 train --resume --steps 累计总步数，另起训练请重新 label")
     if not resume and args.resume:
         raise ValueError("没有可用的 latest.pt，请先执行 train")
+    # Validate before invalidating an existing delivery or writing phase=training.
+    plan = backend.training_options(argparse.Namespace(**vars(args), prepared=not resume, embed_lr=None),
+                                    settings.get("training", {}))
+    print(f"累计目标 {plan['steps']} 步，向量预热 {plan['embed_steps']} 步。", flush=True)
     flags = ["--resume" if resume else "--prepared"]
     for key in ("steps", "threads", "seconds", "scope", "device", "embed_steps", "save_every", "lr"):
         if getattr(args, key) is not None:
@@ -255,10 +274,13 @@ def sideload(args, state):
         if editor_running():
             raise ValueError("请保存工程并退出编辑器，再重试。没有更改数据库")
         dest = bank.install_directory(source, database, args.folder or f"{name} v{version}")
+    # Normalize the published path only after install_directory has checked all
+    # original ancestors. Resolving earlier would hide links and junctions.
+    installed = (dest / ready.name).resolve(strict=True)
     state.update(phase="staged" if args.stage_only else "deployed",
-                 delivery=dict(path=str(dest / ready.name), sha256=digest, audio=metrics,
+                 delivery=dict(path=str(installed), sha256=digest, audio=metrics,
                                name=name, vendor=vendor, version=version))
-    print(f"NOFS 已通过本地合成验证 {dest / ready.name}")
+    print(f"NOFS 已通过本地合成验证 {installed}")
     if args.stage_only:
         print("仅暂存，尚未安装。正式侧载后再由 Agent 在目标目录补齐附件。")
     else:
@@ -289,8 +311,12 @@ def parser():
     mark.add_argument("--preview", type=Path)
     fit = modes.add_parser("train", parents=[common])
     fit.add_argument("--resume", action="store_true")
-    for key in ("steps", "seconds", "threads", "embed-steps", "save-every"):
+    fit.add_argument("--strict-pitch", action="store_true",
+                     help="Stop before training if labelling found a likely octave mismatch")
+    for key in ("steps", "seconds", "threads", "save-every"):
         fit.add_argument("--"+key, type=int)
+    fit.add_argument("--embed-steps", type=backend.parse_warmup,
+                     help="Number of vector-only steps or auto (adapts to --steps, preserved on resume)")
     fit.add_argument("--scope", choices=["embeddings", "acoustic"])
     fit.add_argument("--device", choices=["cpu", "cuda", "mps"])
     fit.add_argument("--lr", type=float)
