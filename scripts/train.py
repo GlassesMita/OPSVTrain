@@ -249,6 +249,7 @@ def train(args):
         suffix = f"-{index}"
     exported = root / f"trained{suffix}.nofs"
     invoke(args.engine, "voice-export", "--voice", voice, "--model", run / "trained-base.dnni", "--output", exported)
+    preview = None
     if not args.no_preview:
         first = dataset if len(config["pairs"]) == 1 else dataset / "source-001"
         score = args.preview.expanduser().resolve() if args.preview else first / "project.svp"
@@ -256,6 +257,11 @@ def train(args):
         invoke(args.engine, "render", "--voice", exported, "--project", score, "--output", preview,
                "--pitch-mode", "natural", *pronunciation)
         print(preview)
+    # A session must consume this exact export, including after a numbered resume.
+    # Publish the receipt only once all requested steps have succeeded.
+    save_settings(root / "export.json", dict(voice=exported.name, sha256=digest(exported),
+                  preview=preview.name if preview else None, step=report["step"],
+                  best_step=report["best_step"], complete=report["complete"]))
 
 
 def main():

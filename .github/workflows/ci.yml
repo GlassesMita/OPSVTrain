@@ -49,11 +49,17 @@ jobs:
       - name: Check tracked source files
         run: python scripts/check_public.py
 
-      - name: Check voice staging helper
-        run: python scripts/voice_stage.py --help
+      - name: Verify session setup and train a synthetic model
+        run: python scripts/session.py setup --reuse-env
 
-      - name: Train and validate a synthetic model
-        run: python scripts/train.py smoke
+      - name: Check labelling, training safeguards and local deployment
+        shell: bash
+        run: |
+          python_bin=training/.venv/bin/python
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            python_bin=training/.venv/Scripts/python.exe
+          fi
+          "$python_bin" -B -m unittest discover -s scripts -p 'test_*.py' -v
 
       - name: Build RynthV including the Windows desktop editor
         if: runner.os == 'Windows'

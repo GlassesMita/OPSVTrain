@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """Inspect, rename and stage a local NOFS voicebank.
 
-This helper edits only the UTF-8 display fields in a NOFS (and copies
-sidecar files when staging). It never changes registration records, an
-editor installation, or a signed SVPK package.
+The CLI edits UTF-8 metadata in a new NOFS. All sidecars are user-managed.
+It never changes registration records, editor binaries or a signed SVPK.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
-import shutil
+import os
+import re
 import struct
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -30,23 +32,24 @@ class FormatError(ValueError):
 
 
 def read_voice(path: Path) -> bytes:
-    data = path.read_bytes()
-    if len(data) > LIMIT:
+    if path.stat().st_size > LIMIT:
         raise FormatError(f"{path}: file exceeds 512 MiB")
+    data = path.read_bytes()
     if not data.startswith(b"SVPK"):
         return data
 
+    if len(data) < 8:
+        raise FormatError(f"{path}: truncated SVPK")
     start = 8 + struct.unpack_from("<I", data, 4)[0]
     if start >= len(data):
         raise FormatError(f"{path}: invalid SVPK payload offset")
     with zipfile.ZipFile(io.BytesIO(data[start:])) as archive:
-        names = archive.namelist()
-        if "voice.nofs" not in names:
-            raise FormatError(f"{path}: SVPK has no voice.nofs")
-        voice = archive.read("voice.nofs")
-    if len(voice) > LIMIT:
-        raise FormatError(f"{path}: voice.nofs exceeds 512 MiB")
-    return voice
+        if archive.namelist().count("voice.nofs") != 1:
+            raise FormatError(f"{path}: SVPK must contain one voice.nofs")
+        entry = archive.getinfo("voice.nofs")
+        if entry.file_size > LIMIT:
+            raise FormatError(f"{path}: voice.nofs exceeds 512 MiB")
+        return archive.read(entry)
 
 
 def parse_voice(data: bytes) -> dict:
@@ -89,17 +92,22 @@ def parse_voice(data: bytes) -> dict:
         raise FormatError("trailing bytes after NOFS blocks")
 
     records = [block for block in blocks if block["kind"] == TEXT_RECORD]
-    control = next((block for block in blocks if block["kind"] == CONTROL and block["pos"] == 16), None)
+    if len({record["key"] for record in records}) != len(records):
+        raise FormatError("duplicate NOFS entry")
+    controls = [block for block in blocks if block["kind"] == CONTROL]
+    if len(controls) > 1 or (controls and controls[0]["pos"] != 16):
+        raise FormatError("unexpected NOFS control layout")
+    control = controls[0] if controls else None
     indexed = False
     entries: list[tuple[int, int]] = []
-    if control and records:
+    if control and control["size"] != 12:
         count = len(records)
-        if 6 + count * 12 + 4 <= control["size"]:
-            candidates = [struct.unpack_from("<IQ", data, 22 + i * 12) for i in range(count)]
-            offsets = [offset for _, offset in candidates]
-            if len(set(offsets)) == count and set(offsets) == {record["pos"] for record in records}:
-                indexed = True
-                entries = candidates
+        if not count or 6 + count * 12 + 4 > control["size"]:
+            raise FormatError("invalid NOFS index size")
+        entries = [struct.unpack_from("<IQ", data, 22 + i * 12) for i in range(count)]
+        if {offset for _, offset in entries} != {record["pos"] for record in records}:
+            raise FormatError("invalid NOFS index offsets")
+        indexed = True
     return {
         "data": data,
         "blocks": blocks,
@@ -117,37 +125,146 @@ def text_field(parsed: dict, key: bytes) -> str | None:
     return None
 
 
-def rebuild(parsed: dict, name: str | None, vendor: str | None) -> bytes:
+def validate_version(version: str) -> str:
+    if not re.fullmatch(r"[0-9]+", version):
+        raise FormatError("expected a decimal .version, for example 101")
+    return version
+
+
+def rebuild(parsed: dict, name: str | None, vendor: str | None, version: str | None = None) -> bytes:
     replacements = {}
-    if name is not None:
-        replacements[b".name"] = name.encode("utf-8")
-    if vendor is not None:
-        replacements[b".vendor"] = vendor.encode("utf-8")
+    for key, value in ((b".name", name), (b".vendor", vendor)):
+        if value is not None:
+            if not value.strip() or not value.isprintable():
+                raise FormatError(f"empty or invalid {key.decode()} field")
+            replacements[key] = value.encode("utf-8")
+    if version is not None:
+        replacements[b".version"] = validate_version(version).encode("ascii")
 
     output = bytearray(parsed["data"][:16])
+
+    def append_record(key: bytes, value: bytes) -> None:
+        total = 16 + len(key) + len(value)
+        output.extend(struct.pack("<IHH", total, TEXT_RECORD, len(key)))
+        output.extend(key)
+        output.extend(struct.pack("<I", len(value)))
+        output.extend(value)
+        output.extend(struct.pack("<I", total))
+
     positions: dict[int, int] = {}
     for block in parsed["blocks"]:
         positions[block["pos"]] = len(output)
         if block["kind"] == CONTROL:
             output += block["raw"]
             continue
-        value = replacements.get(block["key"], block["value"])
-        total = 16 + len(block["key"]) + len(value)
-        output += struct.pack("<IHH", total, TEXT_RECORD, len(block["key"]))
-        output += block["key"] + struct.pack("<I", len(value)) + value
-        output += struct.pack("<I", total)
+        append_record(block["key"], replacements.pop(block["key"], block["value"]))
 
     if parsed["indexed"]:
+        if replacements:
+            missing = ", ".join(key.decode() for key in replacements)
+            raise FormatError(f"indexed NOFS has no field for {missing}")
         control_pos = positions[parsed["control"]["pos"]]
         for i, (code, old_offset) in enumerate(parsed["entries"]):
             struct.pack_into("<IQ", output, control_pos + 6 + i * 12, code, positions[old_offset])
+    else:
+        for key, value in replacements.items():
+            append_record(key, value)
+    if len(output) > LIMIT:
+        raise FormatError("updated voice exceeds 512 MiB")
     struct.pack_into("<Q", output, 8, len(output))
     return bytes(output)
 
 
-def require_new_file(path: Path) -> None:
-    if path.exists():
-        raise FormatError(f"{path}: output already exists")
+def _windows_roots() -> list[Path]:
+    """Only known personal folders. Never walk the user's home directory."""
+    if sys.platform != "win32":
+        return []
+    import winreg
+
+    roots = [Path.home() / "Documents"]
+    try:
+        key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as settings:
+            documents, _ = winreg.QueryValueEx(settings, "Personal")
+            roots.insert(0, Path(os.path.expandvars(documents)))
+    except OSError:
+        pass
+    roots.extend(Path(os.environ[k]) for k in ("APPDATA", "LOCALAPPDATA") if os.environ.get(k))
+    return [p for p in roots if p.is_absolute()]
+
+
+def _linked(path: Path) -> bool:
+    return path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction())
+
+
+def _plain_directory(path: Path) -> bool:
+    return path.is_dir() and not any(_linked(p) for p in (path, *path.absolute().parents))
+
+
+def discover_databases() -> list[Path]:
+    """Return existing standard user database candidates without selecting one."""
+    suffix = Path("Dreamtonics") / "Synthesizer V Studio" / "databases"
+    candidates = [base / suffix for root in _windows_roots() for base in (root / "OPSV", root)]
+    return [p for p in dict.fromkeys(candidates) if _plain_directory(p)]
+
+
+def _check_folder(folder: str) -> None:
+    # Apply Windows filename rules on all hosts, including when preparing a portable copy.
+    if (not folder or folder.strip() != folder or folder.endswith(".")
+            or not folder.isprintable() or re.search(r'[<>:"/\\|?*]', folder)
+            or re.fullmatch(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]",
+                            folder.partition(".")[0].rstrip(), re.IGNORECASE)):
+        raise FormatError("use a single valid voicebank folder name")
+
+
+def _only_voice(directory: Path) -> Path:
+    """Ignore sidecars entirely, including files added after installation."""
+    if not _plain_directory(directory):
+        raise FormatError(f"{directory}: expected a real directory without links")
+    banks = [p for p in directory.iterdir() if p.suffix.lower() == ".nofs"]
+    if len(banks) != 1 or not re.fullmatch(r"voice\.[0-9]+\.nofs", banks[0].name):
+        raise FormatError(f"{directory}: expected a single voice.<version>.nofs")
+    path = banks[0]
+    if _linked(path) or not path.is_file() or not 0 < path.stat().st_size <= LIMIT:
+        raise FormatError(f"{path}: expected a regular, nonempty voice file up to 512 MiB")
+    return path
+
+
+def _digest(path: Path) -> bytes:
+    with path.open("rb") as data:
+        return hashlib.file_digest(data, "sha256").digest()
+
+
+def install_directory(source: Path, database: Path, folder: str) -> Path:
+    """Install only a versioned NOFS without overwriting an existing voice or touching sidecars."""
+    _check_folder(folder)
+    if not _plain_directory(database):
+        raise FormatError(f"{database}: select an existing user voice database without links")
+    path = _only_voice(source)
+    bank = path.read_bytes()
+    version = text_field(parse_voice(bank), b".version")
+    if version != path.name.split(".")[1]:
+        raise FormatError(f"{path}: internal .version does not match the filename")
+    expected = hashlib.sha256(bank).digest()
+    destination = database / folder
+    if os.path.lexists(destination):
+        installed = _only_voice(destination)
+        if installed.name == path.name and _digest(installed) == expected:
+            return destination
+        raise FormatError(f"{destination}: another voice already exists, use a different folder")
+
+    # Build a complete copy on the destination filesystem before it becomes visible.
+    with tempfile.TemporaryDirectory(prefix=".opsv-", dir=database) as work:
+        payload = Path(work) / "voice"
+        payload.mkdir()
+        copy = payload / path.name
+        copy.write_bytes(bank)
+        if _digest(copy) != expected:
+            raise FormatError("voice copy does not match the staged NOFS")
+        if os.path.lexists(destination):
+            raise FormatError(f"{destination}: destination appeared during copy")
+        payload.rename(destination)
+    return destination
 
 
 def command_inspect(args: argparse.Namespace) -> int:
@@ -164,56 +281,41 @@ def command_inspect(args: argparse.Namespace) -> int:
 
 
 def command_set(args: argparse.Namespace) -> int:
-    if args.name is None and args.vendor is None:
-        raise FormatError("provide --name and/or --vendor")
-    parser = parse_voice(read_voice(args.voice))
-    # The two fields are optional in the container; report which requested field is absent.
-    keys = {record["key"] for record in parser["records"]}
-    if args.name is not None and b".name" not in keys:
-        raise FormatError("NOFS has no .name field")
-    if args.vendor is not None and b".vendor" not in keys:
-        raise FormatError("NOFS has no .vendor field")
-    require_new_file(args.output)
+    if args.name is None and args.vendor is None and args.version is None:
+        raise FormatError("provide --name, --vendor or --version")
+    parsed = parse_voice(read_voice(args.voice))
+    changed = rebuild(parsed, args.name, args.vendor, args.version)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_bytes(rebuild(parser, args.name, args.vendor))
+    with args.output.open("xb") as output:
+        output.write(changed)
     print(f"wrote {args.output}")
     return 0
 
 
 def command_stage(args: argparse.Namespace) -> int:
-    for label, path in (("license", args.license), ("profile", args.profile), ("background", args.background)):
-        if path is not None and not path.is_file():
-            raise FormatError(f"{label} file not found: {path}")
-    parser = parse_voice(read_voice(args.voice))
-    version = text_field(parser, b".version")
+    parsed = parse_voice(read_voice(args.voice))
+    version = text_field(parsed, b".version") if args.version is None else args.version
     if not version:
-        raise FormatError("NOFS has no .version field")
-    keys = {record["key"] for record in parser["records"]}
-    if args.name is not None and b".name" not in keys:
-        raise FormatError("NOFS has no .name field")
-    if args.vendor is not None and b".vendor" not in keys:
-        raise FormatError("NOFS has no .vendor field")
-    if any(char in version for char in "/\\") or version in (".", ".."):
+        raise FormatError("NOFS has no .version field, provide --version for a flat container")
+    # Preserve safe existing version strings. Explicit overrides must be decimal.
+    if version in (".", ".."):
         raise FormatError("unsupported .version value")
-    if args.output.exists():
-        raise FormatError(f"{args.output}: output already exists")
-    changed = rebuild(parser, args.name, args.vendor)
-    args.output.mkdir(parents=True)
     voice_name = f"voice.{version}.nofs"
-    (args.output / voice_name).write_bytes(changed)
-    shutil.copyfile(args.license, args.output / "license.txt")
-    if args.profile is not None:
-        shutil.copyfile(args.profile, args.output / "profile.png")
-    if args.background is not None:
-        shutil.copyfile(args.background, args.output / "background.png")
+    _check_folder(voice_name)
+    if os.path.lexists(args.output):
+        raise FormatError(f"{args.output}: output already exists")
+    changed = rebuild(parsed, args.name, args.vendor, args.version)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".opsv-", dir=args.output.parent) as work:
+        payload = Path(work) / "voice"
+        payload.mkdir()
+        (payload / voice_name).write_bytes(changed)
+        if os.path.lexists(args.output):
+            raise FormatError(f"{args.output}: output already exists")
+        payload.rename(args.output)
     print(f"staged {args.output}")
     print(f"  {voice_name}")
-    print("  license.txt")
-    if args.profile is not None:
-        print("  profile.png")
-    if args.background is not None:
-        print("  background.png")
-    if parser["indexed"]:
+    if parsed["indexed"]:
         print("container layout was preserved (indexed); the helper did not add or remove registration records")
     else:
         print("container layout was preserved (flat); the helper did not add or remove registration records")
@@ -228,21 +330,20 @@ def build_parser() -> argparse.ArgumentParser:
     inspect.add_argument("voice", type=Path)
     inspect.set_defaults(func=command_inspect)
 
-    set_fields = commands.add_parser("set", help="copy a NOFS with new .name/.vendor")
+    set_fields = commands.add_parser("set", help="copy a NOFS with new display metadata")
     set_fields.add_argument("--voice", type=Path, required=True)
     set_fields.add_argument("--output", type=Path, required=True)
     set_fields.add_argument("--name")
     set_fields.add_argument("--vendor")
+    set_fields.add_argument("--version", help="decimal version stored in .version")
     set_fields.set_defaults(func=command_set)
 
-    stage = commands.add_parser("stage", help="create a local voicebank directory for side-loading")
+    stage = commands.add_parser("stage", help="create a new directory containing only the versioned NOFS")
     stage.add_argument("--voice", type=Path, required=True)
     stage.add_argument("--output", type=Path, required=True)
     stage.add_argument("--name")
     stage.add_argument("--vendor")
-    stage.add_argument("--license", type=Path, required=True)
-    stage.add_argument("--profile", type=Path)
-    stage.add_argument("--background", type=Path)
+    stage.add_argument("--version", help="decimal version for metadata and the filename")
     stage.set_defaults(func=command_stage)
     return parser
 

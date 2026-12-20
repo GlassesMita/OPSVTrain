@@ -2,22 +2,27 @@
 
 本仓库把 OpenSV 的 C# 引擎、Python / PyTorch 训练工具和 RynthV Windows 编辑器放在一起。可以先在 CPU 上跑通两步训练，再换成自己的底模和录音。构建和训练不要求安装 Rust、Cargo 或 uv。
 
-**第一次使用请从 [完整训练教程](TRAINING.md) 开始。** 只想查参数、目录结构或报错时，请看 [训练工具手册](training/README.md)。编辑和试听见 [RynthV 操作指南](RynthV.CSharp/README.md)。把训练出的声库交给外部编辑器时，请先读[侧载说明](SIDELOAD.md)。
+**让 Agent 帮你做声库，请从[四轮对话](WORKFLOW.md)开始。** 把四段提示依次发到同一个会话，完成环境配置、数据打标、训练导出和侧载。Agent 可以直接使用你给的图片，也可以按你的要求自行搜索、下载和导入头像及透明 PNG 立绘，并按你的条件整理许可。见 [Agent 操作说明](AGENTS.md)和[脱敏实测环境](TEST_ENVIRONMENT.md)。
+
+你需要可读且有权使用的完整底模、自己的干声和同步谱面或逐音节歌词。若希望重启 SV 就能选到声库，还需要兼容的带索引底模和支持本地用户声库的编辑器。请看[侧载说明](SIDELOAD.md)。
+
+手动操作见[完整训练教程](TRAINING.md)、[训练工具手册](training/README.md)和 [RynthV 操作指南](RynthV.CSharp/README.md)。
 
 ## 快速开始
 
-安装 64 位 Python 3.13、.NET 10 SDK 和 Git。克隆后进入仓库根目录，以下两条命令在 Windows 和 Linux 使用相同的参数。若系统的 Python 命令为 python3，请相应替换。
+安装 64 位 Python 3.13、.NET 10 SDK 和 Git。以下命令在 Windows 和 Linux 使用相同的参数。若系统的 Python 命令为 python3，请相应替换。
 
 ~~~sh
-python scripts/setup.py --cpu
-python scripts/train.py smoke
+git clone https://github.com/GlassesMita/OPSVTrain.git
+cd OPSVTrain
+python scripts/session.py setup
 ~~~
 
-安装脚本构建 C# 命令行工具，在 training/.venv 创建隔离的 Python 环境，首次运行需下载依赖。第二条命令用程序生成的微型模型和两组数值特征训练，约定以 PASS 结束。它还会让 C# 重新载入训练结果，核对验证误差。该练习没有歌手、录音或成品声库，也不会训练出可演唱的完整声库。
+安装脚本构建 C# 命令行工具，在 training/.venv 创建隔离的 Python 环境，首次运行需下载依赖。自检用程序生成的微型模型和两组数值特征训练两步，再让 C# 重新载入结果并核对验证误差。看到 PASS 后，按[四轮对话](WORKFLOW.md)的第二轮继续。自检不会训练出可演唱的完整声库。
 
 ## 使用自己的材料
 
-1. 准备可以用于该训练的完整 OpenSV 底模、独唱干声 WAV、同步的单轨 SVP 或 VSQX，以及必要的发音词典。
+1. 准备完整 OpenSV 底模、独唱干声 WAV、同步的单轨 SVP 或 VSQX，以及必要的发音词典。只有干声和歌词时，先用 [label 生成可编辑的 SVP 草稿](WORKFLOW.md)并核对。
 2. 运行下方命令打开本机训练页面，或按照[分步命令行教程](TRAINING.md)先准备数据，再试听切片、训练、续训和导出。
 3. 训练产生的声库和数据放在本机。建议用仓库外的目录保存素材与工作目录。
 

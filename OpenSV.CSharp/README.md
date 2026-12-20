@@ -20,6 +20,8 @@ dotnet OpenSV.CSharp/bin/Release/net10.0/opensv-cs.dll --help
 
 应用仅处理可直接读取的模型。训练和单声道渲染入口适合已经合并引用组、声像居中的单声部工程。需要逐轨声库、混音、曲线和实时试听时使用 RynthV。
 
+`voice-export` 使用可读 NOFS 或 SVPK 作模板时，按原声学模型记录替换权重，保留记录顺序和已有索引，按长度变化更新偏移。使用 DNNI 目录时生成平面 NOFS。需要用户数据库部署时请看[侧载说明](../SIDELOAD.md)。
+
 ## 代码结构
 
 - Engine/OpenSV.Engine.csproj 引用本目录的共享实现。Program.cs 与 Options.cs 提供命令行入口。

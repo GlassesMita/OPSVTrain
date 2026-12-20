@@ -26,8 +26,7 @@ internal sealed record VoiceFiles(byte[] Acoustic, byte[] Duration, byte[] Vocod
     {
         if (Directory.Exists(path))
             return new(ReadModel(path, "base"), ReadModel(path, "timing"), ReadModel(path, "pitch"));
-        var entries = ReadContainer(path, out _);
-        return new(entries["acoustic"], entries["duration"], entries["vocoder"]);
+        return ReadContainer(ExtractVoice(ReadFile(path)), out _, out _);
     }
 
     static byte[] ReadModel(string path, string name) => ReadFile(Path.Combine(path, name + "_model.dnni"));
@@ -56,7 +55,9 @@ internal sealed record VoiceFiles(byte[] Acoustic, byte[] Duration, byte[] Vocod
             using var stream = new MemoryStream(bytes, offset, bytes.Length - offset, false);
             using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
             Require(zip.Entries.Count <= 1024, "too many SVPK entries");
-            var entry = zip.GetEntry("voice.nofs") ?? throw new InvalidDataException("SVPK has no voice.nofs");
+            var voices = zip.Entries.Where(e => e.FullName == "voice.nofs").ToArray();
+            Require(voices.Length == 1, "SVPK must contain exactly one voice.nofs");
+            var entry = voices[0];
             Require(entry.Length <= Limit, "voice.nofs exceeds 512 MiB");
             using var input = entry.Open();
             var result = new byte[entry.Length];
@@ -66,14 +67,20 @@ internal sealed record VoiceFiles(byte[] Acoustic, byte[] Duration, byte[] Vocod
         }
     }
 
-    static Dictionary<string, byte[]> ReadContainer(string path, out string acousticKey)
+    // The index follows the file header and the control block's size and kind.
+    // Each entry stores an opaque 4-byte identifier and an 8-byte offset.
+    static Span<byte> IndexOffset(byte[] bytes, int i) => bytes.AsSpan(16 + 6 + 12 * i + 4, 8);
+
+    readonly record struct Record(int Position, ReadOnlyMemory<byte> Data);
+
+    static VoiceFiles ReadContainer(byte[] bytes, out int acousticPosition, out int indexCount)
     {
-        var bytes = ExtractVoice(ReadFile(path));
         Require(bytes.Length >= 28 && Model.U32At(bytes, 0) == 0xf580 && Model.U32At(bytes, 4) == 10,
             "unsupported NOFS container");
         ulong declared = BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(8));
         Require(declared == 0 || declared == (ulong)bytes.Length, "NOFS length mismatch");
-        var entries = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var entries = new Dictionary<string, Record>(StringComparer.Ordinal);
+        int controlSize = 0;
         for (int pos = 16; pos < bytes.Length;)
         {
             int size = checked((int)Model.U32At(bytes, pos));
@@ -88,28 +95,73 @@ internal sealed record VoiceFiles(byte[] Acoustic, byte[] Duration, byte[] Vocod
                 string key = Keys.GetString(block.Slice(8, keySize));
                 int valueSize = size - 16 - keySize;
                 Require(BinaryPrimitives.ReadUInt32LittleEndian(block[(8 + keySize)..]) == valueSize, "invalid NOFS value");
-                Require(entries.TryAdd(key, block.Slice(12 + keySize, valueSize).ToArray()), "duplicate NOFS entry");
+                Require(entries.TryAdd(key, new(pos, bytes.AsMemory(pos + 12 + keySize, valueSize))), "duplicate NOFS entry");
             }
-            else Require(kind == 0x1000, "unsupported NOFS record type");
+            else
+            {
+                Require(kind == 0x1000 && pos == 16, "unsupported NOFS control block");
+                controlSize = size;
+            }
             pos += size;
         }
 
-        acousticKey = "acoustic";
+        // A 12-byte control block has no index. In a larger block each
+        // record must be referenced exactly once, in any order.
+        indexCount = 0;
+        if (controlSize > 12)
+        {
+            indexCount = entries.Count;
+            Require(indexCount > 0 && 6L + 12L * indexCount + 4 <= controlSize, "truncated NOFS index");
+            var positions = entries.Values.Select(e => (ulong)e.Position).ToHashSet();
+            for (int i = 0; i < indexCount; ++i)
+                Require(positions.Remove(BinaryPrimitives.ReadUInt64LittleEndian(IndexOffset(bytes, i))),
+                    "invalid or duplicate NOFS index offset");
+        }
+
         if (entries.TryGetValue(Config, out var config))
         {
-            var fields = VoiceConfig.Read(config);
+            var fields = VoiceConfig.Read(config.Data.ToArray());
+            var models = new Dictionary<string, Record>(StringComparer.Ordinal);
             foreach (var (alias, field, archField, arch) in VoiceConfig.Models)
             {
                 Require(fields.GetValueOrDefault(archField) == arch, $"unsupported {alias} architecture (expected {arch})");
                 Require(fields.TryGetValue(field, out var key) && key.Length > 0, $"missing {field}");
                 Require(entries.TryGetValue(key, out var data), $"missing {alias} model");
-                entries[alias] = data;
-                if (alias == "acoustic") acousticKey = key;
+                models[alias] = data;
             }
+            entries = models;
         }
         Require(entries.ContainsKey("acoustic") && entries.ContainsKey("vocoder") && entries.ContainsKey("duration"),
             "missing decoded models or voice configuration (encrypted SVDB is unsupported)");
-        return entries;
+        acousticPosition = entries["acoustic"].Position;
+        return new(entries["acoustic"].Data.ToArray(), entries["duration"].Data.ToArray(), entries["vocoder"].Data.ToArray());
+    }
+
+    static void ReplaceAcoustic(byte[] bytes, int position, int indexCount, byte[] acoustic, string output)
+    {
+        int oldSize = (int)Model.U32At(bytes, position);
+        int keySize = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(position + 6));
+        int newSize = 16 + keySize + acoustic.Length;
+        int delta = newSize - oldSize;
+        int length = bytes.Length + delta;
+        Require(length <= Limit, "export exceeds 512 MiB");
+
+        // Keep the original record order, index identifiers and opaque data.
+        // The model aliases used by ReadContainer exist only in memory.
+        BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(8), length);
+        for (int i = 0; i < indexCount; ++i)
+        {
+            var offset = IndexOffset(bytes, i);
+            long old = BinaryPrimitives.ReadInt64LittleEndian(offset);
+            if (old > position) BinaryPrimitives.WriteInt64LittleEndian(offset, old + delta);
+        }
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(position), newSize);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(position + 8 + keySize), acoustic.Length);
+        using var writer = new BinaryWriter(CreateFile(output));
+        writer.Write(bytes.AsSpan(0, position + 12 + keySize));
+        writer.Write(acoustic);
+        writer.Write(newSize);
+        writer.Write(bytes.AsSpan(position + oldSize));
     }
 
     public static void Export(string template, string model, string output)
@@ -117,26 +169,27 @@ internal sealed record VoiceFiles(byte[] Acoustic, byte[] Duration, byte[] Vocod
         RequireNew(output);
         byte[] acoustic = ReadFile(model);
         AcousticModel.Load(Model.Parse(acoustic));
-        Dictionary<string, byte[]> entries;
-        if (Directory.Exists(template))
+        if (!Directory.Exists(template))
         {
-            entries = new()
-            {
-                ["duration"] = ReadModel(template, "timing"),
-                ["vocoder"] = ReadModel(template, "pitch"),
-                [".name"] = "OpenSV"u8.ToArray(), [".language"] = "japanese"u8.ToArray(),
-                [".phoneset"] = "romaji"u8.ToArray(), [".version"] = "201"u8.ToArray(),
-                [Config] = VoiceConfig.Default()
-            };
-            if (File.Exists(Path.Combine(template, "f0_model.dnni")))
-                entries["f0model-dds"] = ReadModel(template, "f0");
+            var bytes = ExtractVoice(ReadFile(template));
+            var voice = ReadContainer(bytes, out int position, out int indexCount);
+            Timing.Load(Model.Parse(voice.Duration));
+            OpenSV.Vocoder.Load(Model.Parse(voice.Vocoder));
+            ReplaceAcoustic(bytes, position, indexCount, acoustic, output);
+            return;
         }
-        else
+
+        var entries = new Dictionary<string, byte[]>
         {
-            entries = ReadContainer(template, out var key);
-            entries[key] = acoustic;
-        }
-        entries["acoustic"] = acoustic;
+            ["acoustic"] = acoustic,
+            ["duration"] = ReadModel(template, "timing"),
+            ["vocoder"] = ReadModel(template, "pitch"),
+            [".name"] = "OpenSV"u8.ToArray(), [".vendor"] = "OpenSV"u8.ToArray(),
+            [".language"] = "japanese"u8.ToArray(), [".phoneset"] = "romaji"u8.ToArray(),
+            [".version"] = "201"u8.ToArray(), [Config] = VoiceConfig.Default()
+        };
+        if (File.Exists(Path.Combine(template, "f0_model.dnni")))
+            entries["f0model-dds"] = ReadModel(template, "f0");
         Timing.Load(Model.Parse(entries["duration"]));
         OpenSV.Vocoder.Load(Model.Parse(entries["vocoder"]));
 
