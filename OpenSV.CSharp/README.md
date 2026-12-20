@@ -24,8 +24,15 @@ dotnet OpenSV.CSharp/bin/Release/net10.0/opensv-cs.dll --help
 
 ## 代码结构
 
-- Engine/OpenSV.Engine.csproj 引用本目录的共享实现。Program.cs 与 Options.cs 提供命令行入口。
-- Network.cs 和 FrameStream.cs 负责完整与分块执行。分块计算保留卷积历史和递归状态。双向循环层需要先获得完整上下文。
-- AcousticStream.cs、VocoderStream.cs 和 ResidualStream.cs 在同一时钟下传递声学特征、激励、噪声与滤波结果。完整片段的边缘会在最后一块输出时收尾。
+根目录的 `Program.cs` 与 `Options.cs` 提供命令行入口。`Engine/OpenSV.Engine.csproj` 是命令行与 RynthV 共用的程序集。
+
+| 目录 | 从哪里读起 |
+| --- | --- |
+| [Engine/IO](Engine/IO) | `Voice.cs` 读写声库，`Samples.cs` 生成训练材料，`Wave.cs` 和 `TensorFile.cs` 处理文件 |
+| [Engine/Linguistics](Engine/Linguistics) | `Score.cs` 读取谱面，`Pronunciation.cs`、`Phones.cs` 和 `Timing.cs` 处理发音与时长 |
+| [Engine/Runtime](Engine/Runtime) | [Network.cs](Engine/Runtime/Network.cs) 执行网络，`FrameStream.cs` 管理分块状态。双向循环层需要完整上下文 |
+| [Engine/Synthesis](Engine/Synthesis) | 从 `Acoustic.cs` 的声学特征到 `Vocoder.cs` 的波形。对应的 `*Stream.cs` 保留跨块历史，在最后一块处理片段边缘 |
+
+调整推理算子时，可对照 [PyTorch 网络实现](../training/opensv_train/network.py) 和 [声码器](../training/opensv_train/vocoder.py)。新增引擎子目录时请同步检查 [Windows 发布脚本](../RynthV.CSharp/publish.ps1) 中的源码清单。
 
 本目录保留 [GPL-3.0-only 许可](LICENSE)。仓库不提供第三方模型和训练数据。

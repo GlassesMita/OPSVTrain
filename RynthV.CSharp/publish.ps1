@@ -37,6 +37,9 @@ Copy-PackageFiles $PSScriptRoot $target @('README.md', 'LICENSE-*.txt')
 $source = Join-Path $target 'source'
 Copy-PackageFiles $open "$source\OpenSV.CSharp" @('*.cs', '*.csproj', 'LICENSE', 'README.md')
 Copy-PackageFiles "$open\Engine" "$source\OpenSV.CSharp\Engine" @('*.csproj')
+foreach ($folder in @('Runtime', 'Linguistics', 'Synthesis', 'IO')) {
+    Copy-PackageFiles "$open\Engine\$folder" "$source\OpenSV.CSharp\Engine\$folder" @('*.cs')
+}
 Copy-PackageFiles $PSScriptRoot "$source\RynthV.CSharp" @('*.props', '*.slnx', 'publish.ps1', 'README.md', 'LICENSE-*.txt')
 foreach ($folder in @('Core','Cli','Desktop')) {
     Copy-PackageFiles "$PSScriptRoot\$folder" "$source\RynthV.CSharp\$folder" @('*.cs', '*.csproj')

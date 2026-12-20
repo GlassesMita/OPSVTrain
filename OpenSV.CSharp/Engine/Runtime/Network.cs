@@ -6,6 +6,8 @@ namespace OpenSV;
 
 internal abstract class Network
 {
+    // Model 已将 DNNI 的类型标记和编号统一为 Kind。这里按子节点顺序还原算子，
+    // 各层的参数顺序和计算约定与训练端 opensv_train/network.py 对应。
     public static Network Load(Model model, int index)
     {
         Require((uint)index < model.Nodes.Length, "network root out of range");
@@ -45,21 +47,23 @@ internal abstract class Network
     }
 
     protected abstract Tensor Forward(Tensor x, Tensor? condition);
-    // Pointwise operations have no state or lookahead. Other operators connect
-    // their own delayed inputs, with one state per phrase (never per model).
+    // Run 一次计算整段，Connect 为每个乐句单独建流。默认实现只适用于逐帧独立的算子。
+    // 卷积历史和循环状态由各自的 Connect 保存，复用模型时不会带入上一句的上下文。
     public virtual FrameStream Connect(FrameStream x, FrameStream? condition = null) =>
         x.Map(rows => Forward(rows, null));
 
     private static FrameStream Sum(FrameStream a, FrameStream b) => a.Zip(b, (x, y) =>
     {
+        // 同一块可能还在其他分支的读取队列里。Add 会原地累加，须先复制被加数。
         var result = new Tensor(x.Frames, x.Channels, (float[])x.Data.Clone());
         Add(result, y, "stream residual shape mismatch");
         return result;
     });
     private static float Sigmoid(float x) => 1f / (1f + MathF.Exp(-x));
 
-    // Pack columns once so each multiply-add can operate on several output
-    // channels at a time without changing the order of the float accumulations.
+    // Tensor 按 [帧, 通道] 连续存储，Row(f) 是一帧的视图。Model.Matrix 还原的权重
+    // 按 [输出通道, 输入通道] 逐行存放。加载时按列重排，让同一输入对应的输出权重相邻。
+    // 这样 SIMD 可并行更新多个输出，每个输出仍按原输入通道顺序累加，保留浮点舍入顺序。
     private sealed class Packed
     {
         public int Rows { get; }
@@ -78,6 +82,7 @@ internal abstract class Network
 
         public void Add(ReadOnlySpan<float> x, Span<float> y)
         {
+            // y += W·x。卷积把多个核位置累加到同一行，GRU 则在复用缓冲区前自行清零。
             var outputs = MemoryMarshal.Cast<float, Vector<float>>(y);
             int tail = outputs.Length * Vector<float>.Count;
             for (int column = 0; column < x.Length; column++)
@@ -115,6 +120,7 @@ internal abstract class Network
     private static Linear LoadLinear(Model model, Node n)
     {
         byte[] p = n.Payload;
+        // 全连接层等价于核宽为 1 的逐帧卷积。modl1 的第 5 个字段是分组数，仅支持单组。
         uint kernel = 1, stride = 1, padding = 0, dilation = 1;
         if (n.Kind == "modl1")
         {
@@ -127,6 +133,7 @@ internal abstract class Network
                 "invalid convolution dimensions");
         }
         else Require(p.Length == 0, "dense payload unexpected");
+        // 每个核位置对应一张矩阵，沿时间轴依次排列。可选的 prim1 是所有位置共用的偏置。
         var kernels = new List<Packed>();
         float[] bias = [];
         foreach (int child in n.Children)
@@ -151,12 +158,15 @@ internal abstract class Network
         public override FrameStream Connect(FrameStream x, FrameStream? condition = null)
         {
             if (kernels.Length == 1 && stride == 1 && padding == 0) return base.Connect(x);
+            // 流的输入输出共用帧号，步长须为 1，膨胀后核的左右半径都须等于 padding。
             long span = dilation * (kernels.Length - 1);
             Require(stride == 1 && span == 2 * padding, "streaming requires length-preserving convolutions");
             var input = x.Read();
             Tensor? history = null;
             return new FrameStream(x.Length, (first, end) =>
             {
+                // 输出 [first, end) 需要两侧各 padding 帧。沿用上块的历史并预读右侧，
+                // 只有乐句首尾才补零。若在每个分块边缘补零，结果会随分块大小变化。
                 int right = (int)Math.Min(x.Length, end + padding);
                 int left = (int)Math.Max(0, first - padding);
                 if (input.Position < right)
@@ -172,6 +182,8 @@ internal abstract class Network
                     }
                 }
                 Require(history != null && history.Frames == right - left, "invalid convolution history");
+                // history 的第 0 行对应全句的 left，故本块首帧的局部下标是 first - left。
+                // 下一块仍需从 max(0, end - padding) 开始的输入，keep 表示可丢弃的前缀长度。
                 var y = Evaluate(history, end - first, first - left);
                 int keep = (int)Math.Max(0, end - padding) - left;
                 history = end == x.Length ? null : FrameStream.Slice(history, keep, history.Frames);
@@ -181,6 +193,7 @@ internal abstract class Network
 
         protected override Tensor Forward(Tensor x, Tensor? condition)
         {
+            // extent 包含核的两个端点。补零后若仍放不下一个完整窗口，输出为零帧。
             long extent = dilation * (kernels.Length - 1) + 1;
             long available = x.Frames + 2 * padding - extent;
             long frames = available < 0 ? 0 : available / stride + 1;
@@ -197,6 +210,7 @@ internal abstract class Network
                 Span<float> output = y.Row(f);
                 for (int k = 0; k < kernels.Length; k++)
                 {
+                    // 与训练端 conv1d 一样按互相关取样，核不翻转。越界项视为零，偏置每帧只加一次。
                     long pos = offset + f * stride + k * dilation - padding;
                     if (pos >= 0 && pos < x.Frames)
                         kernels[k].Add(x.Row((int)pos), output);
@@ -211,6 +225,8 @@ internal abstract class Network
     private static Gru LoadGru(Model model, Node n)
     {
         Require(n.Payload.Length == 0 && n.Children.Length == 12, "unsupported GRU");
+        // 每对参数由矩阵和偏置组成，前三对作用于当前输入，后三对作用于上一时刻的隐藏状态。
+        // 两组内的顺序相同，依次为重置门、更新门、候选状态。
         var weights = new Packed[6];
         var biases = new float[6][];
         for (int i = 0; i < 6; i++)
@@ -245,7 +261,9 @@ internal abstract class Network
                 q[i] = new float[hidden];
             for (int t = 0; t < x.Frames; t++)
             {
+                // 反向只改变递推顺序，结果仍写回原帧号 f，便于与正向输出逐帧拼接。
                 int f = reverse ? x.Frames - 1 - t : t;
+                // 先用同一份旧状态算完全部投影，再原地更新 state，避免混入本帧已更新的通道。
                 for (int i = 0; i < 6; i++)
                 {
                     Array.Clear(q[i]);
@@ -255,6 +273,7 @@ internal abstract class Network
                 {
                     float reset = Sigmoid(biases[0][h] + biases[3][h] + q[0][h] + q[3][h]);
                     float update = Sigmoid(biases[1][h] + biases[4][h] + q[1][h] + q[4][h]);
+                    // 重置门同时缩放旧状态的投影 q[5] 和偏置 biases[5]。更新门给出旧状态的保留比例。
                     float candidate = MathF.Tanh(reset * (biases[5][h] + q[5][h]) + q[2][h] + biases[2][h]);
                     state[h] = update * state[h] + (1f - update) * candidate;
                 }
@@ -268,7 +287,7 @@ internal abstract class Network
     {
         public override FrameStream Connect(FrameStream x, FrameStream? condition = null)
         {
-            // A reverse recurrence requires its complete right context.
+            // 首帧的反向状态依赖整个后文，首次读取就要算完整句。随后只切片，避免每块重启递推。
             var input = x.Read();
             Tensor? full = null;
             return new(x.Length, (start, end) =>
@@ -303,6 +322,8 @@ internal abstract class Network
             return new Gate(input, hidden, condition, Load(model, c[0]), condition > 0 ? Load(model, c[1]) : null);
         }
         Require(c.Length == (condition > 0 ? 4 : 3), "residual child count");
+        // _ncwnv0 按分支分组存储。三个 cmpg1 的第 i 个子节点合成第 i 级的门控、
+        // 跳连和残差投影。可选的第四个节点单独把条件投影到输出通道。
         var groups = c.Take(3).Select(i => model.Nodes[i]).ToArray();
         int count = groups[0].Children.Length;
         Require(count > 0 && groups.All(g => g.Kind == "cmpg1" && g.Children.Length == count),
@@ -350,6 +371,8 @@ internal abstract class Network
 
         private Tensor Activate(Tensor raw)
         {
+            // 有条件输入时，先将其投影逐元素加到整帧，再沿通道对半切分。
+            // 前半的信号 row[h] 经过 tanh，后半的 row[hidden + h] 经过 sigmoid 控制通过量。
             Require(raw.Channels == hidden * 2L, "gate output mismatch");
             var y = Tensor.Zeros(raw.Frames, hidden);
             for (int f = 0; f < raw.Frames; f++)
@@ -363,6 +386,8 @@ internal abstract class Network
         }
     }
 
+    // 每级的门控结果 g 分两路。Skip(g) 累加到最终输出 y，g + Residual(x) 只供下一级使用。
+    // 残差投影读的是本级原输入 x。流式计算可以省去末级无人读取的残差分支。
     private sealed class Residual(int input, int hidden, int channels, Stage[] stages, Network? projection) : Network
     {
         public override FrameStream Connect(FrameStream x, FrameStream? condition = null)
@@ -400,8 +425,8 @@ internal abstract class Network
 
     private sealed class Activation(string kind, float alpha) : Network
     {
-        // Single.ExpM1 subtracts 1 in single precision on .NET 10, rounding
-        // small activations to zero. Retain the linear limit near the origin.
+        // .NET 10 的 Single.ExpM1 在单精度下减 1，接近零的激活值可能被舍入为零。
+        // 在原点附近用 exp(v) - 1 的一阶近似 v，其余值用双精度计算后转回 float。
         private static float ExpMinusOne(float v) =>
             MathF.Abs(v) < 1e-7f ? v : (float)double.ExpM1(v);
 
@@ -419,6 +444,7 @@ internal abstract class Network
                     "moda3" => v > 0 ? v : alpha * v,
                     "moda4" => MathF.Max(v, 0) + MathF.Min(alpha * ExpMinusOne(v), 0),
                     "moda7" => v * Sigmoid(v),
+                    // Load 已筛掉未知类型，余下的 moda5 是恒等映射。
                     _ => v
                 };
             }
