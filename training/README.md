@@ -21,10 +21,10 @@ python scripts/train.py smoke
 
 | 运行环境 | 安装命令 | 训练参数 |
 | --- | --- | --- |
-| Windows 或 Linux 纯 CPU | python scripts/setup.py --cpu | --device cpu |
-| NVIDIA GPU，示例使用 CUDA 12.8 轮子 | python scripts/setup.py --torch-index https://download.pytorch.org/whl/cu128 | --device cuda |
-| Apple Silicon，PyTorch 支持 Metal | python scripts/setup.py | --device mps |
-| 本地已有完整依赖轮子 | python scripts/setup.py --wheelhouse ./wheels | 取决于本地 PyTorch |
+| Windows 或 Linux 纯 CPU | `python scripts/setup.py --cpu` | `--device cpu` |
+| NVIDIA GPU，示例使用 CUDA 12.8 轮子 | `python scripts/setup.py --torch-index https://download.pytorch.org/whl/cu128` | `--device cuda` |
+| Apple Silicon，PyTorch 支持 Metal | `python scripts/setup.py` | `--device mps` |
+| 本地已有完整依赖轮子 | `python scripts/setup.py --wheelhouse ./wheels` | 取决于本地 PyTorch |
 
 直接运行 setup.py 使用 pip 的默认源。指定 PyTorch 索引时，请按显卡驱动、系统和 Python 版本选择对应的安装包。使用 `--cpu` 或 `--torch-index` 时，脚本先从指定索引安装 PyTorch，再按相同版本补全依赖。安装结束会检查依赖并打印 PyTorch 版本。
 
@@ -217,8 +217,8 @@ python scripts/train.py run --voice data/base.nofs --output runs/song --steps 20
 - 引擎提示模型结构不支持时，确认底模本身可被 OpenSV 读取，所需声学模型、时长模型和声码器齐全。修改文件扩展名无法转换模型格式。
 - 提示片段不足时，检查干声是否过短、静音或没有可识别音高。可增加不同录音，或在工程和录音对应位置加入停顿。
 - 找不到读音时，先核对底模语言及音素表，再检查 JSON 中的语言名、歌词和音节写法。可给问题音符直接填音素。
-- 内存不足时，先减短录音并分组，或尝试 --scope embeddings。CUDA 不可用时，可先切换 --device cpu 排查数据问题。
-- 提示工作目录已存在时，使用全新的目录。若已有 run/latest.pt 且要继续原任务，使用 --resume。检查点、切片、模型和路径记录都可能包含私人数据，请保留在本机。
+- 内存不足时，先减短录音并分组，或尝试 `--scope embeddings`。CUDA 不可用时，可先切换 `--device cpu` 排查数据问题。
+- 提示工作目录已存在时，使用全新的目录。若已有 `run/latest.pt` 且要继续原任务，使用 `--resume`。检查点、切片、模型和路径记录都可能包含私人数据，请保留在本机。
 - 如看到 `run.lock` 冲突，请确认没有其他训练任务在使用目录。意外中断后，先备份整个工作目录并确认训练进程已退出，再处理遗留的锁文件。切勿并发写入同一工作目录。
 - 导出成功而试听失败时，保留 NOFS，检查试听工程是否包含引用组、非零声像、重叠音符或词典缺失。试听工程应使用已合并音符组、声像居中的 SVP。导出结果和检查点可分别保留。
 

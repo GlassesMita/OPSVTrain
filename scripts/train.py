@@ -228,7 +228,8 @@ def train(args):
         config["no_preview"] = args.no_preview
         save_settings(settings, config)
     if args.command == "prepare":
-        print(f"Review {dataset / 'preparation.json'} and the WAV clips before running train.py run --prepared.")
+        print(f"Review {dataset / 'preparation.json'} and the WAV clips before training.")
+        print("For manual training, use run --prepared with the original --voice and --output values.")
         return
     flags = []
     for key, value in options.items():

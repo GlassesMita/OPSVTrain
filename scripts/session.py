@@ -64,7 +64,7 @@ def setup(args, state):
     run(backend.PYTHON, "-c", "import numpy, scipy, parselmouth, torch; print('PyTorch',torch.__version__)")
     run(backend.PYTHON, SCRIPTS / "train.py", "smoke")
     state.setdefault("phase", "ready")
-    print("环境自检通过。下一轮用 label 提供底模与配对材料。")
+    print("环境自检通过。首次打标时用 label 提供底模与配对材料。")
 
 
 def check_layout(path, required):

@@ -61,7 +61,9 @@ def main():
     run(PYTHON, "-c", "import torch, numpy, scipy, parselmouth, opensv_train; print('PyTorch', torch.__version__)")
     if args.cpu:
         run(PYTHON, "-c", "import torch; torch.version.cuda is None or exit('Expected a CPU-only PyTorch wheel')")
-    print("Ready. Run python scripts/train.py smoke or python scripts/train.py gui.")
+    print("Ready. Run the CPU self-test or open the local training interface.")
+    print("python scripts/train.py smoke")
+    print("python scripts/train.py gui")
 
 
 if __name__ == "__main__":

@@ -63,7 +63,7 @@ $song = '..\local-lab\scores\a.svp'
 - render-live 从实时缓冲区读取 48 kHz 立体声并写 WAV，无需声卡。可用 --seek 指定起始秒数。报告中的 first_block_ms 表示首个可读取缓冲的时间，可能包含乐谱前置静音。render-project 按工程声道和声码器采样率离线合成。居中单声道人声在立体声中按等功率分到两边。同一工程需使用相同采样率的声库。
 - retake 各索引从 0 开始，组 0 代表主组。省略 --notes 时操作组实例。支持 pitch、timbre、duration、both、all、select、like、unlike 和 prune。命令行的 prune 同样会移除未使用的收藏，只写新工程。
 - import-midi --input song.mid --svp song.svp 导入 MIDI。render-project 与 render-live 也可直接读 MIDI。加 --pcm16 可导出 16 位音频。命令默认向终端打印 JSON，--output 指定新报告文件。
-- inspect-voice 查看模型树，prepare-voice 检查语言和加载情况。resolve-phone 用 --file 0 --tree 0 --language mandarin --phone a 查音素。run-module 读取 --input 提供的一维数值数组，并指定 --file、--tree、--node，必要时指定 --channels。树 0、1、2 分别是声学、时长和声码器。本实现的索引与原版可能不同。
+- `inspect-voice` 查看模型树，`prepare-voice` 检查语言和加载情况。`resolve-phone` 用 `--file 0 --tree 0 --language mandarin --phone a` 查音素。`run-module` 读取 `--input` 提供的一维数值数组，并指定 `--file`、`--tree`、`--node`，必要时指定 `--channels`。树 0、1、2 分别是声学、时长和声码器。本实现的索引与原版可能不同。
 
 ## 当前边界
 

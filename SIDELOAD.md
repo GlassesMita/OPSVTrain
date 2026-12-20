@@ -1,6 +1,6 @@
 # 侧载 NOFS 与补齐附件
 
-使用[四轮流程](WORKFLOW.md)时，Agent 从第三轮的导出记录继续，用户无需手工改文件。第四轮分成两件事。脚本负责验证并放置 NOFS，Agent 直接处理 Profile、Background 和 LICENSE.txt。图片和许可不作为脚本参数，也不会被脚本下载、复制或改写。
+按[声库制作流程](WORKFLOW.md)完成训练后，Agent 从最近一次成功的导出记录继续，用户无需手工改文件。脚本负责验证并放置 NOFS，Agent 直接处理 Profile、Background 和 `LICENSE.txt`。图片和许可不作为脚本参数，也不会被脚本下载、复制或改写。
 
 ## 1. 确认目标
 
@@ -23,7 +23,7 @@ python scripts/session.py sideload --name "示例声库" --vendor "示例社团"
 - 文件夹默认是 `显示名 v版本号`，可用 `--folder` 另设一个目录名。显示名和版本组合应当唯一。需要并排比较时，让两个版本的显示名容易区分，避免旧工程选错。
 - 重跑时同一文件会复用。目录已有不同内容时会停止，保留原库。先查清旧声库的用途，再选择新的名称和版本。
 - `--stage-only` 只验证和暂存。正式安装时去掉该选项重跑，之后把附件放进实际目标目录。
-- 旧命令 `python scripts/voice_stage.py inspect 文件路径` 仍可检查容器。单独使用 `voice_stage.py stage` 时请移除旧的 `--profile`、`--background`、`--license` 选项。它仅在新目录中写出 NOFS，不执行会话的复渲染或数据库安装。
+- 要单独检查容器，可运行 `python scripts/voice_stage.py inspect "文件路径"`。单独使用 `voice_stage.py stage` 时请移除旧的 `--profile`、`--background`、`--license` 选项。它仅在新目录中写出 NOFS，不执行 `session.py sideload` 的复渲染或数据库安装。
 
 ## 3. 由 Agent 直接准备附件
 
