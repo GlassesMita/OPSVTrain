@@ -1,5 +1,7 @@
 # RynthV C# 版
 
+**简体中文** | [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
+
 RynthV 编辑器和命令行共用 .NET 10 的 OpenSV.Engine。Windows 桌面端采用 WPF 与系统音频接口。离线合成和试听不需要 Python、原版 RynthV 或 Rust 工具链。训练使用独立的 Python / PyTorch 环境。
 
 ## 启动与配置
@@ -12,6 +14,8 @@ dotnet build .\RynthV.CSharp\RynthV.slnx -c Release -warnaserror
 ~~~
 
 右侧“歌声合成”中选择可直接读取的 SVPK、NOFS 或已解码 DNNI 目录，再选发音词典和默认语言。没有适用词典时请直接填写底模支持的音素。全局配置保存在本机的 %LOCALAPPDATA%\RynthV.CSharp\synthesis.json。首次启动时也可使用本机的 voice.local.json。不要上传个人配置或音源。
+
+DNNI 目录用“声库”旁的文件夹按钮选择。“语言”下拉菜单提供普通话、粤语、英语、日语、西班牙语和韩语，请选择底模支持的语言。
 
 - **不同歌手。** 可以逐轨选择声库、词典及默认语言，或清除设置跟随全局。切换默认语言前先确认音符和组实例是否已经指定语言。声库、词典和 WAV 都通过文件路径引用，工程不会内嵌这些文件。
 - **填写发音。** 显式音素优先于工程词典和外部词典。编辑时可用加号把一个词的后续音节分给下一个音符，减号延续前一个音节的元音。送入训练前请把这些标记改成明确歌词或音素。
@@ -44,7 +48,7 @@ dotnet build .\RynthV.CSharp\RynthV.slnx -c Release -warnaserror
 
 ## 命令行用法
 
-下例使用仓库外的自备材料。请先指定实际声库与词典路径。Linux 可单独构建 Cli/RynthV.Cli.csproj，并使用不带 .exe 的命令行程序。
+下例使用仓库外的自备材料。请先指定实际声库与词典路径。Linux 可单独构建 `RynthV.CSharp/Cli/RynthV.Cli.csproj`，并使用不带 .exe 的命令行程序。
 
 ~~~powershell
 $rv = '.\RynthV.CSharp\Cli\bin\Release\net10.0\rynthv-synth.exe'

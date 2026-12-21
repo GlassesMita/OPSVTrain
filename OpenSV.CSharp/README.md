@@ -1,5 +1,7 @@
 # OpenSV C# 引擎
 
+**简体中文** | [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
+
 命令行程序和 [RynthV](../RynthV.CSharp/README.md) 共用 .NET 10 的 OpenSV.Engine。训练使用保留的 [Python / PyTorch 后端](../training/README.md)，推荐先按[训练教程](../TRAINING.md)安装和验证。
 
 ## 命令

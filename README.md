@@ -1,5 +1,9 @@
 # OPSVTrain
 
+**简体中文** | [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md) &nbsp; [![构建与 CPU 训练](https://github.com/GlassesMita/OPSVTrain/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GlassesMita/OPSVTrain/actions/workflows/ci.yml)
+
+[快速开始](#快速开始) · [Agent 工作流](WORKFLOW.md) · [训练教程](TRAINING.md) · [训练手册](training/README.md) · [侧载](SIDELOAD.md) · [RynthV](RynthV.CSharp/README.md) · [实测记录](TEST_ENVIRONMENT.md)
+
 本仓库把 OpenSV 的 C# 引擎、Python / PyTorch 训练工具和 RynthV Windows 编辑器放在一起。可以先在 CPU 上跑通两步训练，再换成自己的底模和录音。构建和训练不要求安装 Rust、Cargo 或 uv。
 
 **让 Agent 帮你做声库**，可以[一次提交全部要求](WORKFLOW.md#一次提交全部要求)，也可以[分四轮对话](WORKFLOW.md#分四轮对话)，逐步检查打标和试听效果。开发环境支持 `/goal` 时，可直接复制目标模板。支持 Subagent 时，还可以让多个 Agent [并行检查环境、素材和附件](WORKFLOW.md#subagent-并行分工)。

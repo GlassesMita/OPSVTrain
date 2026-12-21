@@ -1,5 +1,7 @@
 # 实测环境与验证范围
 
+**简体中文** | [English](TEST_ENVIRONMENT.en.md) | [日本語](TEST_ENVIRONMENT.ja.md) | [한국어](TEST_ENVIRONMENT.ko.md)
+
 以下为用户提供的本机软件报告。省略了安装路径、用户目录和生成时刻。保留软件自报的产品名、版本、构建日期和必要的系统信息，便于 Agent 判断测试条件是否接近。
 
 ~~~text

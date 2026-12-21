@@ -1,5 +1,7 @@
 # 侧载 NOFS 与补齐附件
 
+**简体中文** | [English](SIDELOAD.en.md) | [日本語](SIDELOAD.ja.md) | [한국어](SIDELOAD.ko.md)
+
 按[声库制作流程](WORKFLOW.md)完成训练后，Agent 从最近一次成功的导出记录继续，用户无需手工改文件。脚本负责验证并放置 NOFS，Agent 直接处理 Profile、Background 和 `LICENSE.txt`。图片和许可不作为脚本参数，也不会被脚本下载、复制或改写。
 
 ## 1. 确认目标

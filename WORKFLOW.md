@@ -1,5 +1,7 @@
 # 在同一个会话里做出可试听的 NOFS
 
+**简体中文** | [English](WORKFLOW.en.md) | [日本語](WORKFLOW.ja.md) | [한국어](WORKFLOW.ko.md)
+
 把方括号里的内容换成自己的信息，或直接在会话里附文件。让能运行本地命令的 Agent 从 [OPSVTrain 仓库](https://github.com/GlassesMita/OPSVTrain) 开始，沿用同一个工作目录完成配置、打标、训练和侧载。
 
 - 材料齐全、熟悉流程时，可以[一次提交全部要求](#一次提交全部要求)。支持 `/goal` 的环境可以直接用目标模式。
