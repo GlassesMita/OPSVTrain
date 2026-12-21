@@ -34,9 +34,9 @@ git diff --cached --check
 
 ## 核对多语文档
 
-中文保留原文件名。译本与原文放在同一目录，在 `.md` 前加语言代码，例如 `README.en.md`、`README.ja.md` 和 `README.ko.md`。从各语言首页打开常用入口，检查正文链接是否留在当前语言、章节链接是否跳到正确标题，再用页首的语言切换链接返回同一篇文档的其他版本。命令选项、文件路径和配置字段应与实际工具一致。
+中文保留原文件名。根目录只放 `README*.md`、`AGENTS.md` 和 `CLAUDE.md` 三类 Markdown 文件。其余仓库级文档（包括 `AGENTS.md` 的译本）放在 `Docs/`，各模块的 README 留在各自目录。译本在 `.md` 前加语言代码，例如 `README.en.md`、`README.ja.md` 和 `README.ko.md`。从各语言首页打开常用入口，检查正文链接是否留在当前语言、章节链接是否跳到正确标题，再用页首的语言切换链接返回同一篇文档的其他版本。命令选项、文件路径和配置字段应与实际工具一致。
 
-增加语言时，同步更新每篇文档的语言切换链接和 [Windows 打包脚本](RynthV.CSharp/publish.ps1)中的 `$readmes`，并在解压后的目录中检查 RynthV 和 OpenSV 的说明文件。
+增加语言时，同步更新每篇文档的语言切换链接和 [Windows 打包脚本](../RynthV.CSharp/publish.ps1)中的 `$readmes`，并在解压后的目录中检查 RynthV 和 OpenSV 的说明文件。
 
 ## 复现和打包
 
@@ -53,4 +53,4 @@ python scripts/train.py smoke
 git archive --format=zip --prefix=OPSVTrain/ --output=../OPSVTrain-source.zip HEAD
 ~~~
 
-压缩包也要核对目录清单。发布时保留 LICENSE、NOTICE.md 和上游许可声明。仓库中的构建脚本可以在使用者自己的电脑上生成 Windows 程序。该程序包与源码包的内容不同，请分开审核。
+压缩包也要核对目录清单。发布时保留 `LICENSE`、`Docs/NOTICE.md` 和上游许可声明。仓库中的构建脚本可以在使用者自己的电脑上生成 Windows 程序。该程序包与源码包的内容不同，请分开审核。

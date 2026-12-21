@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md) | [日本語](README.ja.md) | **한국어**
 
-명령줄 도구와 [RynthV](../RynthV.CSharp/README.ko.md)는 .NET 10용 OpenSV.Engine을 공유합니다. 학습에는 기존 [Python 및 PyTorch 백엔드](../training/README.ko.md)를 사용합니다. 먼저 [학습 튜토리얼](../TRAINING.ko.md)에 따라 설치하고 동작을 확인하세요.
+명령줄 도구와 [RynthV](../RynthV.CSharp/README.ko.md)는 .NET 10용 OpenSV.Engine을 공유합니다. 학습에는 기존 [Python 및 PyTorch 백엔드](../training/README.ko.md)를 사용합니다. 먼저 [학습 튜토리얼](../Docs/TRAINING.ko.md)에 따라 설치하고 동작을 확인하세요.
 
 ## 명령
 
@@ -22,7 +22,7 @@ dotnet OpenSV.CSharp/bin/Release/net10.0/opensv-cs.dll --help
 
 엔진은 직접 읽을 수 있는 모델만 처리합니다. 학습과 모노 렌더링 명령은 참조 그룹을 병합하고 패닝을 중앙에 맞춘 단성부 프로젝트에 적합합니다. 트랙별 음성 라이브러리, 믹싱, 매개변수 곡선, 실시간 미리 듣기가 필요하면 RynthV를 사용하세요.
 
-`voice-export`에 읽을 수 있는 NOFS 또는 SVPK를 템플릿으로 지정하면 원래 음향 모델 레코드의 가중치를 교체합니다. 레코드 순서와 기존 인덱스를 유지하고 길이 변화에 맞춰 오프셋을 갱신합니다. DNNI 디렉터리를 지정하면 평면 구조의 NOFS를 생성합니다. 사용자 데이터베이스에 설치하려면 [사이드로드 안내](../SIDELOAD.ko.md)를 참고하세요.
+`voice-export`에 읽을 수 있는 NOFS 또는 SVPK를 템플릿으로 지정하면 원래 음향 모델 레코드의 가중치를 교체합니다. 레코드 순서와 기존 인덱스를 유지하고 길이 변화에 맞춰 오프셋을 갱신합니다. DNNI 디렉터리를 지정하면 평면 구조의 NOFS를 생성합니다. 사용자 데이터베이스에 설치하려면 [사이드로드 안내](../Docs/SIDELOAD.ko.md)를 참고하세요.
 
 ## 코드 구성
 

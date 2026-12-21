@@ -19,7 +19,7 @@ Copy the entire block and send it to the agent in one message. If your environme
 Continue as soon as each step passes its checks. Ask me only if required materials are
 missing or the target is unclear.
 
-Clone or reuse the following repository and read AGENTS.md and WORKFLOW.en.md first.
+Clone or reuse the following repository and read AGENTS.md and Docs/WORKFLOW.en.md first.
 https://github.com/GlassesMita/OPSVTrain
 
 Base model [path to a readable, SV-compatible NOFS or SVPK file]
@@ -69,7 +69,7 @@ Copy the prompts you need into the same conversation. You can skip completed ste
 ### Round 1. Clone the repository and set up the environment
 
 ~~~text
-Clone the following repository and read AGENTS.md and WORKFLOW.en.md.
+Clone the following repository and read AGENTS.md and Docs/WORKFLOW.en.md.
 https://github.com/GlassesMita/OPSVTrain
 
 Check Git, 64-bit Python 3.13, the .NET 10 SDK and the runtime.
@@ -141,7 +141,7 @@ python scripts/session.py status
 If the repository is already cloned, run just the last two commands from its root. If multiple Python versions are installed on Windows, use `py -3.13`. On Linux, you can use `python3.13`. The first setup downloads dependencies, creates the environment in `training/.venv` and builds the C# engine. There is no need to activate the virtual environment. The self-test trains for two steps on synthetic data, then the engine loads the resulting model. Continue only when you see `PASS` and the command exits successfully.
 
 - If the engine is built and the environment is ready, run `setup --reuse-env` to repeat the self-test while keeping existing progress.
-- For offline installation, put the dependencies in the directory specified by `setup --wheelhouse ../local-lab/wheels`. For hardware acceleration, see the [training tools manual](training/README.en.md).
+- For offline installation, put the dependencies in the directory specified by `setup --wheelhouse ../local-lab/wheels`. For hardware acceleration, see the [training tools manual](../training/README.en.md).
 - `setup` requires no real base model. Check early that the target editor supports local voicebanks and confirm the location of a usable user database.
 
 ### 2. Label, segment and review the data

@@ -18,7 +18,7 @@
 /goal 환경 구성부터 라벨링, 학습, 내보내기, 사이드로드, 동작 확인까지 이어서 진행해 주세요.
 각 단계의 검사를 통과하면 바로 다음 단계로 넘어가고, 필수 자료가 부족하거나 대상이 확실하지 않을 때만 질문해 주세요.
 
-아래 저장소를 복제하거나 기존 복사본을 사용하고, 먼저 AGENTS.md와 WORKFLOW.ko.md를 읽어 주세요.
+아래 저장소를 복제하거나 기존 복사본을 사용하고, 먼저 AGENTS.md와 Docs/WORKFLOW.ko.md를 읽어 주세요.
 https://github.com/GlassesMita/OPSVTrain
 
 베이스 모델 [읽을 수 있고 SV와 호환되는 NOFS 또는 SVPK 경로]
@@ -62,7 +62,7 @@ SV가 종료되었고 설치 위치에 충돌이 없는지 확인한 뒤 사이�
 ### 1차 요청　저장소 복제와 환경 구성
 
 ~~~text
-아래 저장소를 복제하고 AGENTS.md와 WORKFLOW.ko.md를 읽어 주세요.
+아래 저장소를 복제하고 AGENTS.md와 Docs/WORKFLOW.ko.md를 읽어 주세요.
 https://github.com/GlassesMita/OPSVTrain
 
 Git, 64비트 Python 3.13, .NET 10 SDK와 런타임을 확인하고
@@ -126,7 +126,7 @@ python scripts/session.py status
 이미 복제했다면 저장소 루트에서 마지막 두 명령만 실행하세요. Windows에 Python이 여러 버전 설치되어 있다면 `py -3.13`을, Linux에서는 `python3.13`을 사용할 수 있습니다. 처음 설치할 때는 인터넷에서 의존 패키지를 내려받아 `training/.venv`에 가상 환경을 만들고 C# 엔진을 빌드합니다. 가상 환경을 따로 활성화할 필요는 없습니다. 자체 테스트에서는 합성 데이터로 2스텝을 학습한 뒤 엔진이 모델을 다시 읽습니다. `PASS`가 표시되고 명령이 정상적으로 종료되면 다음 단계로 넘어가세요.
 
 - 엔진이 빌드되어 있고 환경을 사용할 수 있다면 `setup --reuse-env`로 기존 진행 상황을 유지한 채 자체 테스트를 다시 실행할 수 있습니다.
-- 오프라인 설치용 패키지는 `setup --wheelhouse ../local-lab/wheels`로 지정한 디렉터리에 둡니다. 하드웨어 가속을 위한 설치 방법은 [학습 도구 설명서](training/README.ko.md)를 참고하세요.
+- 오프라인 설치용 패키지는 `setup --wheelhouse ../local-lab/wheels`로 지정한 디렉터리에 둡니다. 하드웨어 가속을 위한 설치 방법은 [학습 도구 설명서](../training/README.ko.md)를 참고하세요.
 - `setup`에는 실제 베이스 모델이 필요하지 않습니다. 대상 편집기가 로컬 음성 라이브러리를 지원하는지, 사용할 수 있는 사용자 데이터베이스가 어디에 있는지 미리 확인하세요.
 
 ### 2. 라벨링, 분할 및 검토

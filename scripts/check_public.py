@@ -38,7 +38,9 @@ def allowed(name):
     if {"bin", "obj", ".venv", "__pycache__", "private", "data", "runs", "publish"} & set(path.parts):
         return False
     if path.suffix == ".md":
-        return len(path.parts) == 1 or (len(path.parts) == 2 and path.parts[0] in CODE)
+        if len(path.parts) == 1:
+            return name in {"AGENTS.md", "CLAUDE.md"} or name.startswith("README.")
+        return len(path.parts) == 2 and (path.parts[0] == "Docs" or path.parts[0] in CODE)
     return path.suffix in CODE.get(path.parts[0], set())
 
 

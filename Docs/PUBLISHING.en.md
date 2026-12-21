@@ -34,9 +34,9 @@ Keep documentation about sideloading, editor compatibility and metadata to gener
 
 ## Check the translated guides
 
-Keep the original filenames for Chinese. Place translations in the same directory and add the language code before `.md`, as in `README.en.md`, `README.ja.md`, and `README.ko.md`. Follow the shortcuts on each homepage. Check that links stay in the selected language, section links reach the intended headings, and the language switcher opens the same guide in each language. Verify command options, file paths, and configuration keys against the tools.
+Keep the original filenames for Chinese. The only Markdown files at the repository root are `README*.md`, `AGENTS.md`, and `CLAUDE.md`. Place other project guides, including translations of `AGENTS.md`, in `Docs/`. Keep module READMEs in their respective directories. For translations, add the language code before `.md`, as in `README.en.md`, `README.ja.md`, and `README.ko.md`. Follow the shortcuts on each homepage. Check that links stay in the selected language, section links reach the intended headings, and the language switcher opens the same guide in each language. Verify command options, file paths, and configuration keys against the tools.
 
-When adding a language, update the language links on every page and the `$readmes` list in the [Windows packaging script](RynthV.CSharp/publish.ps1). Check the RynthV and OpenSV guides in the extracted package.
+When adding a language, update the language links on every page and the `$readmes` list in the [Windows packaging script](../RynthV.CSharp/publish.ps1). Check the RynthV and OpenSV guides in the extracted package.
 
 ## Reproduce the test and package the source
 
@@ -53,4 +53,4 @@ After the first commit, you can build a source archive from a reviewed commit. T
 git archive --format=zip --prefix=OPSVTrain/ --output=../OPSVTrain-source.zip HEAD
 ~~~
 
-Check the archive’s file listing as well. Include `LICENSE`, `NOTICE.md` and the upstream license notices in the release. Users can run the repository’s build scripts on their own computers to produce the Windows application. Review the application package and the source archive separately because their contents differ.
+Check the archive’s file listing as well. Include `LICENSE`, `Docs/NOTICE.md` and the upstream license notices in the release. Users can run the repository’s build scripts on their own computers to produce the Windows application. Review the application package and the source archive separately because their contents differ.

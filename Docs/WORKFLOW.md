@@ -18,7 +18,7 @@
 /goal 请从配置环境开始，连续完成打标、训练、导出、侧载和验收。
 每一步检查通过后直接继续，缺少必要材料或无法确定目标时再问我。
 
-请克隆或复用下面的仓库，先读 AGENTS.md 和 WORKFLOW.md。
+请克隆或复用下面的仓库，先读 AGENTS.md 和 Docs/WORKFLOW.md。
 https://github.com/GlassesMita/OPSVTrain
 
 底模 [可读且兼容 SV 的 NOFS 或 SVPK 路径]
@@ -59,7 +59,7 @@ https://github.com/GlassesMita/OPSVTrain
 ### 第一轮　克隆和配置
 
 ~~~text
-请克隆下面的仓库，阅读 AGENTS.md 和 WORKFLOW.md。
+请克隆下面的仓库，阅读 AGENTS.md 和 Docs/WORKFLOW.md。
 https://github.com/GlassesMita/OPSVTrain
 
 检查 Git、64 位 Python 3.13、.NET 10 SDK 和运行时，配置本地 CPU 环境并跑通自检。
@@ -119,7 +119,7 @@ python scripts/session.py status
 若已经克隆，直接从仓库根目录执行后两条命令。Windows 多版本 Python 可改用 `py -3.13`，Linux 可用 `python3.13`。首次安装会联网下载依赖，在 `training/.venv` 建立环境并构建 C# 引擎。无需激活虚拟环境。自检会用合成数据训练两步，由引擎回读模型。看到 `PASS` 且命令退出成功再继续。
 
 - 已构建引擎且环境可用时可用 `setup --reuse-env` 重测。它保留已有进度。
-- 离线依赖放在 `setup --wheelhouse ../local-lab/wheels` 指定的目录。加速设备安装见[训练工具手册](training/README.md)。
+- 离线依赖放在 `setup --wheelhouse ../local-lab/wheels` 指定的目录。加速设备安装见[训练工具手册](../training/README.md)。
 - `setup` 无需真实底模。先检查目标编辑器是否支持本地声库，并确认可用的用户数据库位置。
 
 ### 2　打标、切片和检查

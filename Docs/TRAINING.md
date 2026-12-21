@@ -4,7 +4,7 @@
 
 希望由 Agent 完成打标、训练和侧载时，可[一次说明全部要求或分四轮对话](WORKFLOW.md)。本教程说明底层命令，适合手工检查参数和训练细节。自动打标入口对覆盖率采用更严格的检查，音频覆盖率低于 75% 或音符覆盖率低于 55% 时需要先复核。
 
-下面按实际操作顺序走一遍。所有文件名、路径和数字都是示意，命令从仓库根目录执行。前两节无需任何语音资料。想先用网页熟悉流程的读者，也建议跑完第二节，再看[训练界面操作](training/README.md#通过浏览器训练)。
+下面按实际操作顺序走一遍。所有文件名、路径和数字都是示意，命令从仓库根目录执行。前两节无需任何语音资料。想先用网页熟悉流程的读者，也建议跑完第二节，再看[训练界面操作](../training/README.md#通过浏览器训练)。
 
 ## 1. 准备运行环境
 
@@ -26,7 +26,7 @@ python scripts/setup.py --cpu
 安装过程中先编译 OpenSV.CSharp，再建立 training/.venv，安装 PyTorch、NumPy、SciPy、Praat-Parselmouth 和本地训练包。最后运行 pip check 和模块导入检查。后续命令用仓库内的虚拟环境执行实际训练，无需手动激活。
 
 - 首次安装建议先选 CPU，能把数据问题与显卡配置问题分开。
-- 已经确认 PyTorch 与显卡驱动兼容时，可按[安装选项](training/README.md#安装与检查)指定相应的轮子源，训练时再传 `--device cuda`。
+- 已经确认 PyTorch 与显卡驱动兼容时，可按[安装选项](../training/README.md#安装与检查)指定相应的轮子源，训练时再传 `--device cuda`。
 - 离线机可用 `python scripts/setup.py --wheelhouse ../wheels`。轮子目录应匹配目标系统、CPU 架构、Python 小版本，包含间接依赖和构建依赖。只把一台机子的虚拟环境复制到另一台机子容易留下失效路径。
 - 新建虚拟环境后请重新运行本节的安装命令。不要把已安装的环境提交给 Git。
 
@@ -42,7 +42,7 @@ python scripts/train.py smoke
 python scripts/train.py smoke --output ../local-lab/smoke-01
 ~~~
 
-[自检脚本](scripts/smoke_train.py)会完成以下工作。
+[自检脚本](../scripts/smoke_train.py)会完成以下工作。
 
 1. 固定随机种子，生成微型 DNNI v1 声学模型。输入的音素、时长、音高和噪声由程序构造。
 2. 让 C# 执行初始模型，准备两组不同的短序列，分别进入训练集和验证集。目标特征由初始输出加上可学习的数值偏移得到。
@@ -291,4 +291,4 @@ python scripts/train.py run --resume --voice ../local-lab/base.nofs --output ../
 
 训练导出的 `trained.nofs` 可以直接用本仓库的引擎和 RynthV 试听。准备外部编辑器的侧载目录、显示名、厂牌、许可与图片，以及查看脱敏后的踩坑清单，见[侧载说明](SIDELOAD.md)。
 
-更多选项见 [训练工具手册](training/README.md)，准备公开代码时看[发布前检查](PUBLISHING.md)。
+更多选项见 [训练工具手册](../training/README.md)，准备公开代码时看[发布前检查](PUBLISHING.md)。

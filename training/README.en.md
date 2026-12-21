@@ -6,7 +6,7 @@ Run all commands from the repository root. The C# engine prepares the acoustic c
 
 Training requires a compatible base model. This repository includes no voicebanks, recordings or pronunciation dictionaries. Test your setup with synthetic data first, then supply a base model and recordings you have permission to use.
 
-Before changing the code, see the [development guide and test commands](../README.en.md#development). For an example of a short CPU run, see [training setup and timings](../TEST_ENVIRONMENT.en.md#training-setup-and-timings).
+Before changing the code, see the [development guide and test commands](../README.en.md#development). For an example of a short CPU run, see [training setup and timings](../Docs/TEST_ENVIRONMENT.en.md#training-setup-and-timings).
 
 ## Installation and checks
 
@@ -141,7 +141,7 @@ If you have already run `prepare`, add the same stage options to your first `run
 | `--threads 4` | Number of PyTorch CPU threads, at least 1. |
 | `--save-every 25` | Validate and save every 25 steps. Validation also runs at the start and end of training. |
 | `--lr` | Learning rate strictly between 0 and 1. For dry vocals, the defaults are 0.000001 for `acoustic` and 0.003 for `embeddings`. |
-| `--embed-steps` | Embedding warm-up steps, default 0. Both `scripts/train.py` and `scripts/session.py` accept `auto` to choose up to 10 steps based on the budget. Resumed runs keep the original value. See the [training guide](../TRAINING.en.md#5-train-on-your-own-recordings) for details. |
+| `--embed-steps` | Embedding warm-up steps, default 0. Both `scripts/train.py` and `scripts/session.py` accept `auto` to choose up to 10 steps based on the budget. Resumed runs keep the original value. See the [training guide](../Docs/TRAINING.en.md#5-train-on-your-own-recordings) for details. |
 | `--embed-lr` | First-stage learning rate, default 0.003, strictly between 0 and 1. Omit when embedding warm-up is disabled, including when resuming. |
 | `--prepared` | Start training from the output of `prepare` without a checkpoint. |
 | `--resume` | Load the saved inputs, dataset and latest checkpoint from the original working directory. |

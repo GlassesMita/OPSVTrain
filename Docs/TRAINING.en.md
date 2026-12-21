@@ -4,7 +4,7 @@
 
 To have an agent label your data, train a voicebank and sideload it, [describe the whole job in one request or work through it in four rounds](WORKFLOW.en.md). This tutorial covers the underlying commands so you can check the parameters and training results yourself. Automatic labeling uses stricter coverage checks. Review the results before proceeding if audio coverage falls below 75% or note coverage falls below 55%.
 
-Follow the steps in order and run all commands from the repository root. The file names, paths and numbers are examples. The first two sections require no recordings. Even if you prefer the web interface, finish section 2 before going to [Train in the browser](training/README.en.md#train-in-the-browser).
+Follow the steps in order and run all commands from the repository root. The file names, paths and numbers are examples. The first two sections require no recordings. Even if you prefer the web interface, finish section 2 before going to [Train in the browser](../training/README.en.md#train-in-the-browser).
 
 ## 1. Set up your environment
 
@@ -26,7 +26,7 @@ On Windows with multiple Python installations, replace `python` in the script co
 The installer builds OpenSV.CSharp, creates `training/.venv` and installs PyTorch, NumPy, SciPy, Praat-Parselmouth and the local training package. It then runs `pip check` and verifies that the modules import successfully. The commands below run training in the repository’s virtual environment automatically. You do not need to activate it manually.
 
 - Start with the CPU installation to isolate data issues from GPU configuration issues.
-- If you have confirmed that PyTorch is compatible with your GPU driver, select the appropriate wheel index under [Installation and checks](training/README.en.md#installation-and-checks). Pass `--device cuda` when training.
+- If you have confirmed that PyTorch is compatible with your GPU driver, select the appropriate wheel index under [Installation and checks](../training/README.en.md#installation-and-checks). Pass `--device cuda` when training.
 - For offline installation, use `python scripts/setup.py --wheelhouse ../wheels`. The wheels must match the operating system, CPU architecture and Python minor version on the target machine. Include transitive dependencies and build dependencies. Copying a virtual environment between machines can leave broken paths.
 - If you recreate the virtual environment, rerun the installation command in this section. Keep the installed environment out of Git.
 
@@ -42,7 +42,7 @@ To inspect every intermediate file, specify a new, empty directory for this run.
 python scripts/train.py smoke --output ../local-lab/smoke-01
 ~~~
 
-The [smoke test](scripts/smoke_train.py) runs four checks in sequence.
+The [smoke test](../scripts/smoke_train.py) runs four checks in sequence.
 
 1. It sets a fixed random seed and creates a tiny DNNI v1 acoustic model. The program generates the input phonemes, durations, pitch and noise.
 2. It runs the initial model in C# and prepares two different short sequences, one for training and one for validation. To create target features, it adds a learnable numerical offset to the initial output.
@@ -291,4 +291,4 @@ Include your operating system, Python and .NET SDK versions, device type, the st
 
 You can audition the exported `trained.nofs` directly in this repository’s engine and in RynthV. The [sideloading guide](SIDELOAD.en.md) explains how to prepare the directory, display name, vendor, license and artwork for an external editor. It also lists common pitfalls with identifying details removed.
 
-For more options, see the [training tools manual](training/README.en.md). Before publishing code, follow the [pre-publication checklist](PUBLISHING.en.md).
+For more options, see the [training tools manual](../training/README.en.md). Before publishing code, follow the [pre-publication checklist](PUBLISHING.en.md).

@@ -6,7 +6,7 @@
 
 训练需要一个兼容的底模，仓库不附带声库、录音或发音词典。先用合成数据验证环境，再放入有权使用的底模和录音。
 
-修改代码前可先读[二次开发入口与测试命令](../README.md#二次开发)。[开发机训练配置与耗时](../TEST_ENVIRONMENT.md#开发机训练配置与耗时)提供本地 CPU 短训参考。
+修改代码前可先读[二次开发入口与测试命令](../README.md#二次开发)。[开发机训练配置与耗时](../Docs/TEST_ENVIRONMENT.md#开发机训练配置与耗时)提供本地 CPU 短训参考。
 
 ## 安装与检查
 
@@ -141,7 +141,7 @@ python scripts/train.py run --voice data/base.nofs --project data/song.svp --aud
 | --threads 4 | PyTorch CPU 线程数，至少 1 |
 | --save-every 25 | 每 25 步执行验证和保存。开始时、训练结束时也会验证 |
 | --lr | 学习率大于 0 且小于 1。干声训练中，acoustic 默认 0.000001，embeddings 默认 0.003 |
-| `--embed-steps` | 向量预热步数，默认 0。`scripts/train.py` 和 `scripts/session.py` 支持 `auto`，按预算选取最多 10 步，续训沿用原值。具体规则见[训练教程](../TRAINING.md#5-第一次正式训练) |
+| `--embed-steps` | 向量预热步数，默认 0。`scripts/train.py` 和 `scripts/session.py` 支持 `auto`，按预算选取最多 10 步，续训沿用原值。具体规则见[训练教程](../Docs/TRAINING.md#5-第一次正式训练) |
 | --embed-lr | 第一阶段学习率，默认 0.003，范围大于 0 且小于 1。未启用向量预热时应省略，续训也一样 |
 | --prepared | 读取 prepare 的结果开始训练，无需检查点 |
 | --resume | 读取原工作目录中的输入记录、数据集和最近检查点 |

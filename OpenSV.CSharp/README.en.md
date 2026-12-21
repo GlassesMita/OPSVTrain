@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English** | [日本語](README.ja.md) | [한국어](README.ko.md)
 
-The command-line tool and [RynthV](../RynthV.CSharp/README.en.md) share OpenSV.Engine for .NET 10. Training uses the [Python and PyTorch backend](../training/README.en.md). Start with the [training tutorial](../TRAINING.en.md) to install the tools and verify your setup.
+The command-line tool and [RynthV](../RynthV.CSharp/README.en.md) share OpenSV.Engine for .NET 10. Training uses the [Python and PyTorch backend](../training/README.en.md). Start with the [training tutorial](../Docs/TRAINING.en.md) to install the tools and verify your setup.
 
 ## Commands
 
@@ -22,7 +22,7 @@ dotnet OpenSV.CSharp/bin/Release/net10.0/opensv-cs.dll --help
 
 The engine handles only models it can read directly. The training and mono rendering commands work best with monophonic projects where referenced groups have been merged and panning is centered. Use RynthV for per-track voicebanks, mixing, parameter curves, and real-time preview.
 
-With a readable NOFS or SVPK template, `voice-export` replaces the weights in the original acoustic model records, preserves record order and any existing index, and adjusts offsets for changes in length. With a DNNI directory, it creates a flat NOFS. See the [sideloading guide](../SIDELOAD.en.md) to install a voicebank in a user database.
+With a readable NOFS or SVPK template, `voice-export` replaces the weights in the original acoustic model records, preserves record order and any existing index, and adjusts offsets for changes in length. With a DNNI directory, it creates a flat NOFS. See the [sideloading guide](../Docs/SIDELOAD.en.md) to install a voicebank in a user database.
 
 ## Code layout
 
