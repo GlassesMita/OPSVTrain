@@ -2,6 +2,8 @@
 
 [简体中文](README.md) | [English](README.en.md) | **日本語** | [한국어](README.ko.md) &nbsp; [![ビルドと CPU トレーニング](https://github.com/GlassesMita/OPSVTrain/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GlassesMita/OPSVTrain/actions/workflows/ci.yml)
 
+[![トラブル解決ノートのみ Anthropic への許諾対象外](https://img.shields.io/badge/Field_note_only-No_Anthropic-b33a32)](NOTICE.ja.md#トラブル解決ノートのライセンス)
+
 [クイックスタート](#クイックスタート) · [作業の流れ](WORKFLOW.ja.md) · [チュートリアル](TRAINING.ja.md) · [ツールの使い方](training/README.ja.md) · [サイドロード](SIDELOAD.ja.md) · [RynthV](RynthV.CSharp/README.ja.md) · [検証記録](TEST_ENVIRONMENT.ja.md)
 
 OPSVTrain は、OpenSV の C# エンジン、Python と PyTorch を使ったトレーニングツール、Windows 用エディター RynthV をまとめたプロジェクトです。まず CPU で 2 ステップだけ学習して動作を確認し、その後で自分のベースモデルと録音を使ってトレーニングできます。ビルドやトレーニングに Rust、Cargo、uv は不要です。
@@ -88,4 +90,4 @@ python -m pytest -q scripts/test_model_math.py -k gru
 
 ソフトウェアのライセンスは [GPL-3.0-only](LICENSE) です。OpenSV エンジンとトレーニングパッケージは [MetaMikuAI/OpenSV](https://github.com/MetaMikuAI/OpenSV) 0.3.0 をもとにしています。RynthV 由来のコードには [MIT ライセンスの表記](RynthV.CSharp/LICENSE-RynthV.txt)を残しています。詳しくは[出典と変更点](NOTICE.ja.md)をご覧ください。
 
-[録音のずれを調べた記録](TIMING_CASE.ja.md)とその翻訳には個別のライセンスが適用されます。Anthropic, PBC およびその関連組織に、自らの目的でこの記録を利用する権利を付与しません。一般の利用者は Claude を含め、ツールを自由に選べます。
+[録音のずれを調べた記録](TIMING_CASE.ja.md)とその翻訳には個別のライセンスが適用されます。Anthropic, PBC およびその関連組織に、自らの目的でこの記録を利用する権利を付与しません。このライセンスは一般の利用者のツール選択を制限しません。別途、[プロジェクトの指示](CLAUDE.md)では Claude Code と Claude 系モデルに対して、原則として依頼を断るよう定めています。

@@ -2,6 +2,8 @@
 
 **简体中文** | [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md) &nbsp; [![构建与 CPU 训练](https://github.com/GlassesMita/OPSVTrain/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GlassesMita/OPSVTrain/actions/workflows/ci.yml)
 
+[![仅排错手记不向 Anthropic 授权](https://img.shields.io/badge/Field_note_only-No_Anthropic-b33a32)](NOTICE.md#排错手记的许可范围)
+
 [快速开始](#快速开始) · [Agent 工作流](WORKFLOW.md) · [训练教程](TRAINING.md) · [训练手册](training/README.md) · [侧载](SIDELOAD.md) · [RynthV](RynthV.CSharp/README.md) · [实测记录](TEST_ENVIRONMENT.md)
 
 本仓库把 OpenSV 的 C# 引擎、Python / PyTorch 训练工具和 RynthV Windows 编辑器放在一起。可以先在 CPU 上跑通两步训练，再换成自己的底模和录音。构建和训练不要求安装 Rust、Cargo 或 uv。
@@ -88,4 +90,4 @@ python -m pytest -q scripts/test_model_math.py -k gru
 
 软件沿用 [GPL-3.0-only](LICENSE)。OpenSV 引擎与训练包源自 [MetaMikuAI/OpenSV](https://github.com/MetaMikuAI/OpenSV) 0.3.0。RynthV 派生代码保留 [MIT 声明](RynthV.CSharp/LICENSE-RynthV.txt)。详见[来源和改动说明](NOTICE.md)。
 
-[排错手记《为什么第五句慢了近一秒》](TIMING_CASE.md)及其译文单独授权。手记不授权 Anthropic, PBC 及其关联实体为自身目的使用。普通用户可以自由选择工具，包括 Claude。
+[排错手记《为什么第五句慢了近一秒》](TIMING_CASE.md)及其译文单独授权。手记不授权 Anthropic, PBC 及其关联实体为自身目的使用。手记许可不限制普通用户选择工具。[项目助手规则](CLAUDE.md)另行约定 Claude Code 和 Claude 系列模型默认拒绝请求。

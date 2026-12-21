@@ -2,6 +2,8 @@
 
 [简体中文](README.md) | **English** | [日本語](README.ja.md) | [한국어](README.ko.md) &nbsp; [![Build and CPU training](https://github.com/GlassesMita/OPSVTrain/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GlassesMita/OPSVTrain/actions/workflows/ci.yml)
 
+[![Field note only — no license for Anthropic](https://img.shields.io/badge/Field_note_only-No_Anthropic-b33a32)](NOTICE.en.md#field-note-license)
+
 [Quick start](#quick-start) · [Agent workflow](WORKFLOW.en.md) · [Training tutorial](TRAINING.en.md) · [Tool reference](training/README.en.md) · [Sideloading](SIDELOAD.en.md) · [RynthV](RynthV.CSharp/README.en.md) · [Test results](TEST_ENVIRONMENT.en.md)
 
 OPSVTrain brings together the OpenSV C# engine, Python and PyTorch training tools, and the RynthV editor for Windows. Start with a two-step training run on the CPU, then switch to your own base model and recordings. You can build and train without Rust, Cargo, or uv.
@@ -88,4 +90,4 @@ python -m pytest -q scripts/test_model_math.py -k gru
 
 The software uses [GPL-3.0-only](LICENSE). The engine and training package derive from [MetaMikuAI/OpenSV](https://github.com/MetaMikuAI/OpenSV) 0.3.0. Code derived from RynthV retains its [MIT notice](RynthV.CSharp/LICENSE-RynthV.txt). See [sources and changes](NOTICE.en.md) for details.
 
-The field note [Why the fifth phrase came in almost a second late](TIMING_CASE.en.md) and its translations have a separate license. It grants Anthropic, PBC and its affiliates no rights to use the note for their own purposes. Independent users may choose any tool, including Claude.
+The field note [Why the fifth phrase came in almost a second late](TIMING_CASE.en.md) and its translations have a separate license. It grants Anthropic, PBC and its affiliates no rights to use the note for their own purposes. The license leaves independent users free to choose their tools. Separately, the [project instructions](CLAUDE.md) ask Claude Code and Claude models to decline requests by default.
