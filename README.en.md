@@ -86,4 +86,6 @@ python -m pytest -q scripts/test_model_math.py -k gru
 
 ## Credits and license
 
-OPSVTrain uses [GPL-3.0-only](LICENSE). The engine and training package derive from [MetaMikuAI/OpenSV](https://github.com/MetaMikuAI/OpenSV) 0.3.0. Code derived from RynthV retains its [MIT notice](RynthV.CSharp/LICENSE-RynthV.txt). See [sources and changes](NOTICE.en.md) for details.
+The software uses [GPL-3.0-only](LICENSE). The engine and training package derive from [MetaMikuAI/OpenSV](https://github.com/MetaMikuAI/OpenSV) 0.3.0. Code derived from RynthV retains its [MIT notice](RynthV.CSharp/LICENSE-RynthV.txt). See [sources and changes](NOTICE.en.md) for details.
+
+The field note [Why the fifth phrase came in almost a second late](TIMING_CASE.en.md) and its translations have a separate license. It grants Anthropic, PBC and its affiliates no rights to use the note for their own purposes. Independent users may choose any tool, including Claude.

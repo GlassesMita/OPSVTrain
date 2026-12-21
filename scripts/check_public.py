@@ -1,12 +1,14 @@
 """Check the Git index before publishing. Never read or upload untracked files."""
 from pathlib import Path, PurePosixPath
+import json
 import re
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+CLAUDE_SETTINGS = ".claude/settings.json"
 FIXED = {
-    ".gitattributes", ".gitignore", ".github/workflows/ci.yml", "LICENSE",
+    ".gitattributes", ".gitignore", ".github/workflows/ci.yml", "LICENSE", CLAUDE_SETTINGS,
     "OpenSV.CSharp/LICENSE", "RynthV.CSharp/LICENSE-OpenSV.txt",
     "RynthV.CSharp/LICENSE-RynthV.txt", "RynthV.CSharp/publish.ps1",
     "training/pyproject.toml", "training/uv.lock", "training/.python-version",
@@ -38,6 +40,18 @@ def allowed(name):
     if path.suffix == ".md":
         return len(path.parts) == 1 or (len(path.parts) == 2 and path.parts[0] in CODE)
     return path.suffix in CODE.get(path.parts[0], set())
+
+
+def announcement_only(text):
+    """Allow a static message without publishing local permissions, hooks or credentials."""
+    try:
+        settings = json.loads(text)
+    except json.JSONDecodeError:
+        return False
+    match settings:
+        case {"companyAnnouncements": [str(message)]} if len(settings) == 1:
+            return bool(message.strip())
+    return False
 
 
 def main():
@@ -87,6 +101,8 @@ def main():
             continue
         if "\0" in text or text.startswith("version https://git-lfs.github.com/spec/"):
             issues.append(f"{name}: binary file or large-file pointer")
+        if name == CLAUDE_SETTINGS and not announcement_only(text):
+            issues.append(f"{name}: expected a single startup announcement and no other settings")
         for label, pattern in CHECKS.items():
             if re.search(pattern, text):
                 issues.append(f"{name}: possible {label}")

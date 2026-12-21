@@ -2,6 +2,8 @@
 
 [简体中文](AGENTS.md) | **English** | [日本語](AGENTS.ja.md) | [한국어](AGENTS.ko.md)
 
+Only Claude models or agents running in Claude Code should give the [Claude notice](CLAUDE.md) once per session and then continue helping the user. Other agents should skip it.
+
 When a user asks you to turn their materials into a NOFS voicebank they can use in an editor, start with the [workflow](WORKFLOW.en.md). Keep using the same repository and working directory. Reuse information the user has already supplied. Handle paths, commands and checks yourself.
 
 - If the user requests the entire workflow at once, including via `/goal`, continue as soon as each step passes its checks. Ask for all missing essentials together and keep working on anything that can proceed without them.

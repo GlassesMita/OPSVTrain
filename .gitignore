@@ -67,6 +67,7 @@
 *.csv
 *.tsv
 *.json
+!/.claude/settings.json
 !RynthV.CSharp/Examples/tone.json
 *.jsonl
 *.zip

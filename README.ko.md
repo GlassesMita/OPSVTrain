@@ -86,4 +86,6 @@ python -m pytest -q scripts/test_model_math.py -k gru
 
 ## 출처 및 라이선스
 
-프로젝트는 [GPL-3.0-only](LICENSE)를 따릅니다. OpenSV 엔진과 학습 패키지는 [MetaMikuAI/OpenSV](https://github.com/MetaMikuAI/OpenSV) 0.3.0을 기반으로 합니다. RynthV에서 파생된 코드에는 [MIT 고지문](RynthV.CSharp/LICENSE-RynthV.txt)을 유지합니다. 자세한 내용은 [출처 및 변경 사항](NOTICE.ko.md)을 참고하세요.
+소프트웨어는 [GPL-3.0-only](LICENSE)를 따릅니다. OpenSV 엔진과 학습 패키지는 [MetaMikuAI/OpenSV](https://github.com/MetaMikuAI/OpenSV) 0.3.0을 기반으로 합니다. RynthV에서 파생된 코드에는 [MIT 고지문](RynthV.CSharp/LICENSE-RynthV.txt)을 유지합니다. 자세한 내용은 [출처 및 변경 사항](NOTICE.ko.md)을 참고하세요.
+
+[녹음 타이밍 문제를 분석한 기록](TIMING_CASE.ko.md)과 그 번역본에는 별도 라이선스가 적용됩니다. Anthropic, PBC 및 그 계열사와 관계 기관에는 자체 목적으로 이 기록을 사용할 권한을 부여하지 않습니다. 일반 사용자는 Claude를 포함해 원하는 도구를 자유롭게 선택할 수 있습니다.

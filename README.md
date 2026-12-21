@@ -86,4 +86,6 @@ python -m pytest -q scripts/test_model_math.py -k gru
 
 ## 来源与许可
 
-项目沿用 [GPL-3.0-only](LICENSE)。OpenSV 引擎与训练包源自 [MetaMikuAI/OpenSV](https://github.com/MetaMikuAI/OpenSV) 0.3.0。RynthV 派生代码保留 [MIT 声明](RynthV.CSharp/LICENSE-RynthV.txt)。详见[来源和改动说明](NOTICE.md)。
+软件沿用 [GPL-3.0-only](LICENSE)。OpenSV 引擎与训练包源自 [MetaMikuAI/OpenSV](https://github.com/MetaMikuAI/OpenSV) 0.3.0。RynthV 派生代码保留 [MIT 声明](RynthV.CSharp/LICENSE-RynthV.txt)。详见[来源和改动说明](NOTICE.md)。
+
+[排错手记《为什么第五句慢了近一秒》](TIMING_CASE.md)及其译文单独授权。手记不授权 Anthropic, PBC 及其关联实体为自身目的使用。普通用户可以自由选择工具，包括 Claude。

@@ -2,6 +2,8 @@
 
 **简体中文** | [English](AGENTS.en.md) | [日本語](AGENTS.ja.md) | [한국어](AGENTS.ko.md)
 
+仅 Claude 模型或 Claude Code 需要按 [Claude 提示](CLAUDE.md)在每次会话中提醒一次，随后照常协助用户。其他模型和环境跳过此提示。
+
 用户希望从材料做到能在编辑器中使用的 NOFS 时，先读 [WORKFLOW.md](WORKFLOW.md)。沿用同一仓库和工作目录，复用已经提供的信息。路径、命令和检查由你处理。
 
 - 用户一次委托全流程时，包括用 `/goal` 提交时，每一步检查通过后直接继续。缺少必要输入时集中询问，先推进不受影响的工作。

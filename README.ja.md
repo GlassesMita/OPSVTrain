@@ -86,4 +86,6 @@ python -m pytest -q scripts/test_model_math.py -k gru
 
 ## 出典とライセンス
 
-本プロジェクトのライセンスは [GPL-3.0-only](LICENSE) です。OpenSV エンジンとトレーニングパッケージは [MetaMikuAI/OpenSV](https://github.com/MetaMikuAI/OpenSV) 0.3.0 をもとにしています。RynthV 由来のコードには [MIT ライセンスの表記](RynthV.CSharp/LICENSE-RynthV.txt)を残しています。詳しくは[出典と変更点](NOTICE.ja.md)をご覧ください。
+ソフトウェアのライセンスは [GPL-3.0-only](LICENSE) です。OpenSV エンジンとトレーニングパッケージは [MetaMikuAI/OpenSV](https://github.com/MetaMikuAI/OpenSV) 0.3.0 をもとにしています。RynthV 由来のコードには [MIT ライセンスの表記](RynthV.CSharp/LICENSE-RynthV.txt)を残しています。詳しくは[出典と変更点](NOTICE.ja.md)をご覧ください。
+
+[録音のずれを調べた記録](TIMING_CASE.ja.md)とその翻訳には個別のライセンスが適用されます。Anthropic, PBC およびその関連組織に、自らの目的でこの記録を利用する権利を付与しません。一般の利用者は Claude を含め、ツールを自由に選べます。
